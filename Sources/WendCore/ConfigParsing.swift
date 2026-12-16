@@ -254,6 +254,9 @@ private extension RawConfig {
             switch (raw.browser, raw.app) {
             case (let browser?, nil):
                 if raw.rewrite != nil { problems.append("\(label): \"rewrite\" needs \"app\"") }
+                if raw.profile != nil, Discovery.chromiumDirectory(for: browser) == nil {
+                    problems.append("\(label): \"profile\" works with Chrome and Helium only")
+                }
                 kind = .browser(bundleID: browser, profile: raw.profile)
             case (nil, let app?):
                 if raw.profile != nil { problems.append("\(label): \"profile\" needs \"browser\"") }
@@ -362,6 +365,7 @@ private extension RawRule {
 enum HostPattern {
     /// `host` or `*.host`; no other wildcard, no scheme, port, path or userinfo.
     static func isValid(_ pattern: String) -> Bool {
+        if pattern.hasPrefix("[") { return Link.normalise(host: pattern) != nil }
         let body = pattern.hasPrefix("*.") ? String(pattern.dropFirst(2)) : pattern
         guard !body.isEmpty, !body.hasPrefix("."), !body.hasSuffix(".."), !body.contains("..") else { return false }
         let forbidden = CharacterSet(charactersIn: "*/:@?#[]\\%").union(.whitespacesAndNewlines).union(.controlCharacters)

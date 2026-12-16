@@ -337,7 +337,7 @@ public enum CLI {
             }
             let report = Report(
                 browsers: discovery.browsers.map { Report.Browser(bundleID: $0.bundleID, name: $0.name, path: $0.path,
-                                                                  profiles: $0.profiles.map { Report.Profile(directory: $0.directory, name: $0.name) }) },
+                                                                  profiles: ($0.profiles ?? []).map { Report.Profile(directory: $0.directory, name: $0.name) }) },
                 slackWorkspaces: discovery.slackWorkspaces.map { Report.Workspace(domain: $0.domain, id: $0.id) },
                 problems: discovery.problems)
             return CLIResult(stdout: json(report))
@@ -345,7 +345,7 @@ public enum CLI {
         var text = ""
         for browser in discovery.browsers {
             text += "\(browser.name)  \(browser.bundleID)\n"
-            text += table(browser.profiles.map { ($0.directory, $0.name) })
+            text += table((browser.profiles ?? []).map { ($0.directory, $0.name) })
         }
         if !discovery.slackWorkspaces.isEmpty {
             text += "Slack workspaces\n" + table(discovery.slackWorkspaces.map { ($0.domain, $0.id) })
@@ -379,12 +379,12 @@ public enum CLI {
         }
         let discovery = Discovery.run(environment.paths, environment.lookup)
         var sources: [String] = []
-        for browser in discovery.browsers where Discovery.chromiumDataDirectories[browser.bundleID] != nil {
+        for browser in discovery.browsers where Discovery.chromiumDirectory(for: browser.bundleID) != nil {
             let label = "\(browser.name) profiles"
             if let problem = discovery.problems.first(where: { $0.hasPrefix(label + ":") }) {
                 sources.append("\(problem). Write profiles in the config by hand, or grant Wend Full Disk Access.")
             } else {
-                sources.append("\(label): ok (\(browser.profiles.count))")
+                sources.append("\(label): ok (\(browser.profiles?.count ?? 0))")
             }
         }
         if let problem = discovery.problems.first(where: { $0.hasPrefix("Slack workspaces:") }) {

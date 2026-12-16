@@ -5,9 +5,10 @@ public struct InstalledBrowser: Sendable, Equatable {
     public var bundleID: String
     public var name: String
     public var path: String
-    public var profiles: [BrowserProfile]
+    /// `nil` when they could not be read; an empty list was read and has no profiles.
+    public var profiles: [BrowserProfile]?
 
-    public init(bundleID: String, name: String, path: String = "", profiles: [BrowserProfile]) {
+    public init(bundleID: String, name: String, path: String = "", profiles: [BrowserProfile]?) {
         self.bundleID = bundleID
         self.name = name
         self.path = path
@@ -52,7 +53,7 @@ public func installedBrowsers(_ lookup: any BrowserLookup) -> [InstalledBrowser]
         let path = url.path
         if path.hasPrefix("/Volumes/") || path.contains("/Caches/") || path.contains("/AppTranslocation/") { continue }
         guard let info = lookup.bundle(at: url), !info.bundleID.isEmpty, !Wend.isWend(info.bundleID) else { continue }
-        let browser = InstalledBrowser(bundleID: info.bundleID, name: info.name, path: path, profiles: [])
+        let browser = InstalledBrowser(bundleID: info.bundleID, name: info.name, path: path, profiles: nil)
         if let index = result.firstIndex(where: { $0.bundleID == info.bundleID }) {
             if rank(path) < rank(result[index].path) { result[index] = browser }
         } else {
@@ -78,11 +79,15 @@ public enum Discovery {
         "net.imput.helium": "net.imput.helium",
     ]
 
+    public static func chromiumDirectory(for bundleID: String) -> String? {
+        chromiumDataDirectories.first { $0.key.caseInsensitiveCompare(bundleID) == .orderedSame }?.value
+    }
+
     public static func run(_ paths: Paths, _ lookup: any BrowserLookup) -> DiscoveryReport {
         var problems: [String] = []
         var browsers = installedBrowsers(lookup)
         for index in browsers.indices {
-            guard let directory = chromiumDataDirectories[browsers[index].bundleID] else { continue }
+            guard let directory = chromiumDirectory(for: browsers[index].bundleID) else { continue }
             let file = paths.applicationSupport.appendingPathComponent(directory).appendingPathComponent("Local State")
             do {
                 browsers[index].profiles = try ChromiumLocalState.profiles(from: read(file))

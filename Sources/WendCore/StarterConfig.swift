@@ -26,8 +26,8 @@ public enum StarterConfig {
             first = first ?? id
             if browser.bundleID == previousDefault { fallback = id }
             lines.append("    { id: \(quote(id)), browser: \(quote(browser.bundleID)) },")
-            guard browser.profiles.count > 1 else { continue }
-            for profile in browser.profiles {
+            guard let profiles = browser.profiles, profiles.count > 1 else { continue }
+            for profile in profiles {
                 let profileID = unique("\(base)-\(slug(profile.name, or: "profile"))")
                 lines.append("    { id: \(quote(profileID)), browser: \(quote(browser.bundleID)), profile: \(quote(profile.directory)) },")
             }

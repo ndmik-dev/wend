@@ -4,12 +4,12 @@ import Foundation
 public struct RoutingEnvironment: Sendable, Equatable {
     /// Workspace domain (lowercased) → team id.
     public var slackTeams: [String: String]
-    /// Browser bundle id → profile directories, only for browsers whose `Local State` was read.
+    /// Lowercased browser bundle id → profile directories, only for browsers whose `Local State` was read.
     public var profiles: [String: [String]]
 
     public init(slackTeams: [String: String], profiles: [String: [String]]) {
         self.slackTeams = slackTeams
-        self.profiles = profiles
+        self.profiles = Dictionary(profiles.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $0 + $1 })
     }
 
     /// Discovered workspaces, overridden by the config's `slackWorkspaces` (SPEC §6.2).
@@ -17,8 +17,8 @@ public struct RoutingEnvironment: Sendable, Equatable {
         var teams: [String: String] = [:]
         for workspace in discovery.slackWorkspaces + config.slackWorkspaces { teams[workspace.domain.lowercased()] = workspace.id }
         var profiles: [String: [String]] = [:]
-        for browser in discovery.browsers where !browser.profiles.isEmpty {
-            profiles[browser.bundleID] = browser.profiles.map(\.directory)
+        for browser in discovery.browsers {
+            if let read = browser.profiles { profiles[browser.bundleID] = read.map(\.directory) }
         }
         self.init(slackTeams: teams, profiles: profiles)
     }
@@ -133,7 +133,7 @@ public enum HandoffPlan: Sendable, Equatable {
         case .browser(let bundleID, nil):
             return .success(.open(url: link.url, bundleID: bundleID))
         case .browser(let bundleID, let profile?):
-            if let known = environment.profiles[bundleID], !known.contains(profile) {
+            if let known = environment.profiles[bundleID.lowercased()], !known.contains(profile) {
                 // Chromium would create a new empty profile for an unknown directory.
                 return .failure(.profileNotListed(profile))
             }
@@ -168,6 +168,9 @@ public enum LaunchResult: Sendable, Equatable {
     case failure(String)
 }
 
+/// Hands a plan to the system. It always answers: `NSWorkspace` through its completion handler, a spawned
+/// Chromium within 5 s (SPEC §5.4). The runner adds no deadline of its own, so a late answer can never make
+/// a link open twice.
 public protocol Launcher: Sendable {
     func launch(_ plan: HandoffPlan) async -> LaunchResult
 }
@@ -176,6 +179,8 @@ public struct Delivery: Sendable, Equatable {
     public struct Step: Sendable, Equatable {
         public var target: String
         public var failure: String?
+        /// The rewrite did not apply: `else` is the intended route, not a failure to report.
+        public var routine = false
     }
 
     public enum Result: Sendable, Equatable {
@@ -186,12 +191,17 @@ public struct Delivery: Sendable, Equatable {
     public var host: String
     public var steps: [Step]
     public var result: Result
-    /// The config's chain failed and the fallback took the link: the owner is told (SPEC §1.1).
-    public var usedFallback: Bool
+
+    /// A handoff really failed and another target took the link: the owner is told (SPEC §1.1).
+    public var recovered: Bool {
+        guard case .delivered = result else { return false }
+        return steps.contains { $0.failure != nil && !$0.routine }
+    }
 
     public var notice: String? {
-        guard usedFallback, case .delivered(let target) = result, let first = steps.first else { return nil }
-        return "Opened \(host) in \(target): \(first.target) failed"
+        guard recovered, case .delivered(let target) = result,
+              let failed = steps.first(where: { $0.failure != nil && !$0.routine }) else { return nil }
+        return "Opened \(host) in \(target): \(failed.target) failed"
     }
 
     public func logLines(_ link: Link) -> [String] {
@@ -200,14 +210,10 @@ public struct Delivery: Sendable, Equatable {
 }
 
 public struct HandoffRunner: Sendable {
-    public static let timeout: Duration = .seconds(10)
-
     private let launcher: any Launcher
-    private let sleep: @Sendable (Duration) async throws -> Void
 
-    public init(launcher: any Launcher, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    public init(launcher: any Launcher) {
         self.launcher = launcher
-        self.sleep = sleep
     }
 
     /// The target, its `else` chain, then the fallback; `needsPicker` when all of them failed. Each target is
@@ -217,58 +223,27 @@ public struct HandoffRunner: Sendable {
         var steps: [Delivery.Step] = []
         var next: String? = target
         while let id = next, tried.insert(id).inserted {
-            let failure = await attempt(id, link, config, environment)
-            steps.append(Delivery.Step(target: id, failure: failure))
-            if failure == nil { return Delivery(host: link.host, steps: steps, result: .delivered(id), usedFallback: false) }
+            let step = await attempt(id, link, config, environment)
+            steps.append(step)
+            if step.failure == nil { return Delivery(host: link.host, steps: steps, result: .delivered(id)) }
             next = config.target(id)?.elseTarget
         }
         if tried.insert(config.fallback).inserted {
-            let failure = await attempt(config.fallback, link, config, environment)
-            steps.append(Delivery.Step(target: config.fallback, failure: failure))
-            if failure == nil { return Delivery(host: link.host, steps: steps, result: .delivered(config.fallback), usedFallback: true) }
+            let step = await attempt(config.fallback, link, config, environment)
+            steps.append(step)
+            if step.failure == nil { return Delivery(host: link.host, steps: steps, result: .delivered(config.fallback)) }
         }
-        return Delivery(host: link.host, steps: steps, result: .needsPicker, usedFallback: false)
+        return Delivery(host: link.host, steps: steps, result: .needsPicker)
     }
 
-    private func attempt(_ id: String, _ link: Link, _ config: Config, _ environment: RoutingEnvironment) async -> String? {
-        guard let target = config.target(id) else { return "not a target" }
+    private func attempt(_ id: String, _ link: Link, _ config: Config, _ environment: RoutingEnvironment) async -> Delivery.Step {
+        guard let target = config.target(id) else { return Delivery.Step(target: id, failure: "not a target") }
         switch HandoffPlan.make(target, link, environment) {
         case .failure(let reason):
-            return "\(reason)"
+            return Delivery.Step(target: id, failure: "\(reason)", routine: reason == .rewriteDoesNotApply)
         case .success(let plan):
-            if case .failure(let reason) = await launchWithDeadline(plan) { return reason }
-            return nil
-        }
-    }
-
-    /// A launcher that never answers counts as a failure; the chain goes on without it.
-    private func launchWithDeadline(_ plan: HandoffPlan) async -> LaunchResult {
-        let once = Once()
-        let launcher = launcher
-        let sleep = sleep
-        return await withCheckedContinuation { continuation in
-            let work = Task {
-                let result = await launcher.launch(plan)
-                if once.claim() { continuation.resume(returning: result) }
-            }
-            Task {
-                try? await sleep(Self.timeout)
-                guard once.claim() else { return }
-                work.cancel()
-                continuation.resume(returning: .failure("no answer within \(Self.timeout.components.seconds) s"))
-            }
-        }
-    }
-}
-
-private final class Once: @unchecked Sendable {
-    private let lock = NSLock()
-    private var claimed = false
-
-    func claim() -> Bool {
-        lock.withLock {
-            defer { claimed = true }
-            return !claimed
+            if case .failure(let reason) = await launcher.launch(plan) { return Delivery.Step(target: id, failure: reason) }
+            return Delivery.Step(target: id, failure: nil)
         }
     }
 }

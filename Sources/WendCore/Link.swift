@@ -11,7 +11,7 @@ public struct Link: Sendable, Equatable {
     public let scheme: String
     /// Lowercased, IDNA ASCII, no trailing dot; never includes userinfo or port. Only this is matched.
     public let host: String
-    /// Percent-encoded, as received.
+    /// Percent-encoded, with dot segments resolved as browsers do (`/a/../b` → `/b`); only for matching.
     public let path: String
     /// Percent-encoded, as received.
     public let query: String?
@@ -30,8 +30,35 @@ public struct Link: Sendable, Equatable {
         guard let decoded = components.host, !decoded.isEmpty else { return .failure(.noHost) }
         guard let host = normalise(host: decoded) else { return .failure(.badHost) }
         guard let url = URL(string: text) else { return .failure(.unparsable) }
-        return .success(Link(text: text, url: url, scheme: scheme, host: host, path: components.percentEncodedPath,
-                             query: components.percentEncodedQuery))
+        return .success(Link(text: text, url: url, scheme: scheme, host: host,
+                             path: removeDotSegments(components.percentEncodedPath), query: queryRange(text).map { String(text[$0]) }))
+    }
+
+    /// The query in the received text: after the first `?`, up to the first `#`. Not `URLComponents.rangeOfQuery`,
+    /// whose indexes point into the punycoded form of an IDN URL.
+    static func queryRange(_ text: String) -> Range<String.Index>? {
+        guard let mark = text.firstIndex(of: "?") else { return nil }
+        let hash = text.firstIndex(of: "#")
+        if let hash, hash < mark { return nil }
+        return text.index(after: mark)..<(hash ?? text.endIndex)
+    }
+
+    /// RFC 3986 §5.2.4, with `%2e` read as `.` like browsers do.
+    static func removeDotSegments(_ path: String) -> String {
+        guard path.hasPrefix("/") else { return path.isEmpty ? "" : path }
+        let segments = path.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+        var output: [Substring] = []
+        for (index, segment) in segments.enumerated() {
+            let decoded = segment.lowercased().replacingOccurrences(of: "%2e", with: ".")
+            let last = index == segments.count - 1
+            if decoded == "." || decoded == ".." {
+                if decoded == "..", !output.isEmpty { output.removeLast() }
+                if last { output.append("") }
+            } else {
+                output.append(segment)
+            }
+        }
+        return "/" + output.joined(separator: "/")
     }
 
     static func normalise(host decoded: String) -> String? {
@@ -60,7 +87,7 @@ public struct Link: Sendable, Equatable {
     /// Removes tracking parameters by editing the received text, so every other parameter, their order,
     /// percent-encoding and the fragment stay byte for byte.
     public func cleaned() -> Link {
-        guard let components = URLComponents(string: text), let range = components.rangeOfQuery else { return self }
+        guard let range = Self.queryRange(text) else { return self }
         let items = text[range].split(separator: "&", omittingEmptySubsequences: false)
         let kept = items.filter { !isTracking($0.prefix { $0 != "=" }) }
         guard kept.count < items.count else { return self }

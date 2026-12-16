@@ -171,9 +171,13 @@ item shows the error. With no file at all, Wend works with
   inside one condition matches any element (OR).
 - `host`: exact, or `*.example.com`, which matches `example.com` and any
   subdomain on a label boundary (`notexample.com` and
-  `example.com.evil.io` do not match). Compared after §3.1 normalisation.
-- `path`: glob, `*` within one segment, `**` across segments. `query`:
-  `key` or `key=value` present, compared on percent-encoded items.
+  `example.com.evil.io` do not match); an IPv6 literal in brackets
+  (`[::1]`). Compared after §3.1 normalisation.
+- `path`: glob, `*` within one segment, `**` across segments; `/x/**` also
+  matches `/x`. Compared on the percent-encoded path after resolving dot
+  segments as browsers do (`/acme/../northwind` is `/northwind`; `%2e`
+  counts as `.`). `query`: `key` or `key=value` present, compared on
+  percent-encoded items.
 - `from`: source bundle id (§3.2). `sourceConfidence`: `"high"` (default)
   or `"any"`. `modifiers`: `shift`, `command`, `control`.
 - `open`: a target id or `"ask"`.
@@ -201,7 +205,8 @@ parameter, their order, or the fragment. Off with `clean.tracking: false`.
 | `app` | Apply `rewrite`; on success `NSWorkspace.open([rewritten], withApplicationAt:)`. If the rewrite does not apply, the original URL goes to `else` (default: the fallback). |
 
 `profile` is the directory name from `Local State` (`Default`,
-`Profile 2`), shown by its display name. If discovery works and the
+`Profile 2`), shown by its display name, and works with the browsers of
+§6.1 (Chrome, Helium) only; on any other browser it is a config error. If discovery works and the
 directory is not listed, the handoff fails before launch: Chromium
 otherwise creates a new empty profile with its own window.
 
@@ -235,7 +240,12 @@ otherwise creates a new empty profile with its own window.
   a non-zero status, a timeout, or a spawn error is a failure. The child is
   always reaped; on timeout it is left running (it may be the browser
   itself, if it was not running after all) and the failure is reported.
-- A failure walks `else`, then the fallback, then the picker (§1.1).
+- A failure walks `else`, then the fallback, then the picker (§1.1). The
+  chain adds no deadline of its own: a late `NSWorkspace` answer must never
+  open the link a second time.
+- The owner is notified whenever a handoff really failed and another
+  target took the link, also when that target is reached through `else`.
+  A rewrite that does not apply is a route, not a failure: no notice.
 
 ## 6. Discovery
 

@@ -217,7 +217,7 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
   `--json`, `--config` (SPEC §8).
 - [x] Tests: golden output of `test` and `explain` on the SPEC example.
 
-> **Codex review gate 1** — Tasks 2–9.
+> **Codex review gate 1** — Tasks 2–9. Done: [gate-1](../reviews/gate-1.md).
 
 ### Task 10 — Design gate: mockups
 

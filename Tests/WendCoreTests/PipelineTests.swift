@@ -5,19 +5,14 @@ import Testing
 /// Records every plan and answers by bundle id; never launches anything.
 private actor FakeLauncher: Launcher {
     var results: [String: LaunchResult]
-    var hangs: Set<String>
     private(set) var plans: [HandoffPlan] = []
 
-    init(_ results: [String: LaunchResult] = [:], hangs: Set<String> = []) {
+    init(_ results: [String: LaunchResult] = [:]) {
         self.results = results
-        self.hangs = hangs
     }
 
     func launch(_ plan: HandoffPlan) async -> LaunchResult {
         plans.append(plan)
-        if hangs.contains(plan.bundleID) {
-            try? await Task.sleep(for: .seconds(3600))
-        }
         return results[plan.bundleID] ?? .success
     }
 }
@@ -134,7 +129,7 @@ private func runner(_ launcher: FakeLauncher) -> HandoffRunner {
         let launcher = FakeLauncher()
         let delivery = await runner(launcher).deliver(link("https://jira.acme.io/"), to: "acme", config, environment)
         #expect(delivery.result == .delivered("acme"))
-        #expect(!delivery.usedFallback)
+        #expect(!delivery.recovered)
         #expect(await launcher.plans.count == 1)
     }
 
@@ -144,7 +139,7 @@ private func runner(_ launcher: FakeLauncher) -> HandoffRunner {
         #expect(delivery.result == .delivered("acme"))
         #expect(delivery.steps.map(\.target) == ["slack", "acme"])
         #expect(delivery.steps[0].failure == "rewrite does not apply")
-        #expect(!delivery.usedFallback)
+        #expect(!delivery.recovered)
         #expect(await launcher.plans.map(\.bundleID) == [chrome])
     }
 
@@ -154,7 +149,7 @@ private func runner(_ launcher: FakeLauncher) -> HandoffRunner {
         #expect(delivery.result == .delivered("helium"))
         #expect(delivery.steps.map(\.target) == ["slack", "acme", "helium"])
         #expect(delivery.steps.map(\.failure) == ["app not found", "exit status 1", nil])
-        #expect(delivery.usedFallback)
+        #expect(delivery.recovered)
         #expect(delivery.notice == "Opened acme.slack.com in helium: slack failed")
     }
 
@@ -172,15 +167,6 @@ private func runner(_ launcher: FakeLauncher) -> HandoffRunner {
         #expect(delivery.result == .needsPicker)
         #expect(delivery.steps.map(\.target) == ["helium"])
         #expect(await launcher.plans.count == 1)
-    }
-
-    @Test func timeoutIsAFailure() async {
-        let launcher = FakeLauncher(hangs: [chrome])
-        let short = HandoffRunner(launcher: launcher, sleep: { _ in try await Task.sleep(for: .milliseconds(50)) })
-        let delivery = await short.deliver(link("https://jira.acme.io/"), to: "acme", config, environment)
-        #expect(delivery.steps.map(\.failure) == ["no answer within 10 s", nil])
-        #expect(delivery.result == .delivered("helium"))
-        #expect(delivery.usedFallback)
     }
 
     @Test func profileNotListedIsASkippedStep() async {

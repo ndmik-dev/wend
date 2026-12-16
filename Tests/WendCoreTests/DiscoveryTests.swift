@@ -113,9 +113,9 @@ private struct FakeLookup: BrowserLookup {
         try put(Data(#"{ "profile": { "info_cache": { "Default": { "name": "Person 1" } } } }"#.utf8), "net.imput.helium/Local State", paths)
         try put(fixture("slack-root-state.json"), "Slack/storage/root-state.json", paths)
         let report = Discovery.run(paths, lookup)
-        #expect(report.browsers.first { $0.bundleID == "com.google.Chrome" }?.profiles.count == 5)
-        #expect(report.browsers.first { $0.bundleID == "net.imput.helium" }?.profiles.map(\.name) == ["Person 1"])
-        #expect(report.browsers.first { $0.bundleID == "app.zen-browser.zen" }?.profiles == [])
+        #expect(report.browsers.first { $0.bundleID == "com.google.Chrome" }?.profiles?.count == 5)
+        #expect(report.browsers.first { $0.bundleID == "net.imput.helium" }?.profiles?.map(\.name) == ["Person 1"])
+        #expect(report.browsers.first { $0.bundleID == "app.zen-browser.zen" }?.profiles == nil)
         #expect(report.slackWorkspaces.count == 2)
         #expect(report.problems.isEmpty)
     }
@@ -123,7 +123,7 @@ private struct FakeLookup: BrowserLookup {
     @Test func missingFilesDegradeAndSaySo() throws {
         let report = Discovery.run(try temporaryPaths(), lookup)
         #expect(report.browsers.count == 4)
-        #expect(report.browsers.allSatisfy { $0.profiles.isEmpty })
+        #expect(report.browsers.allSatisfy { $0.profiles == nil })
         #expect(report.slackWorkspaces.isEmpty)
         #expect(report.problems == [
             "Google Chrome profiles: Local State not found",
