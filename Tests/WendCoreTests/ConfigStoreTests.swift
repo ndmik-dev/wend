@@ -149,3 +149,86 @@ private func write(_ text: String, _ paths: Paths) throws {
         #expect(try String(contentsOf: paths.config, encoding: .utf8) == "first")
     }
 }
+
+/// Task 13: the app polls `reloadIfChanged()` twice a second; these call it directly.
+@Suite struct ConfigReloadTests {
+    private func fallback(_ state: ConfigStore.State?) -> String? {
+        if case .loaded(let config) = state { return config.fallback }
+        return nil
+    }
+
+    @Test func unchangedFileIsNotReloaded() throws {
+        let paths = try temporaryPaths()
+        try write(valid, paths)
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        #expect(store.reloadIfChanged() == nil)
+    }
+
+    @Test func atomicReplacement() throws {
+        let paths = try temporaryPaths()
+        try write(valid, paths)
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        let saved = paths.config.deletingLastPathComponent().appendingPathComponent(".wend.json5.tmp")
+        try Data(validTwo.utf8).write(to: saved)
+        #expect(rename(saved.path, paths.config.path) == 0)
+        #expect(fallback(store.reloadIfChanged()) == "chrome")
+        #expect(store.reloadIfChanged() == nil)
+    }
+
+    @Test func atomicWriteBySwift() throws {
+        let paths = try temporaryPaths()
+        try write(valid, paths)
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        try Data(validTwo.utf8).write(to: paths.config, options: .atomic)
+        #expect(fallback(store.reloadIfChanged()) == "chrome")
+    }
+
+    @Test func inPlaceEditOfTheSameSize() throws {
+        let paths = try temporaryPaths()
+        try write(valid, paths)
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        let handle = try FileHandle(forWritingTo: paths.config)
+        try handle.write(contentsOf: Data(valid.replacingOccurrences(of: "\"helium\"", with: "\"heliun\"").utf8))
+        try handle.close()
+        #expect(store.reloadIfChanged() != nil)
+    }
+
+    @Test func deleteAndRecreate() throws {
+        let paths = try temporaryPaths()
+        try write(valid, paths)
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        try FileManager.default.removeItem(at: paths.config)
+        #expect(store.reloadIfChanged() == .missing)
+        #expect(store.reloadIfChanged() == nil)
+        try write(validTwo, paths)
+        #expect(fallback(store.reloadIfChanged()) == "chrome")
+    }
+
+    @Test func invalidThenValid() throws {
+        let paths = try temporaryPaths()
+        try write(valid, paths)
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        try Data("{ version: 1, fallback: ".utf8).write(to: paths.config, options: .atomic)
+        guard case .invalid(_, let lastGood)? = store.reloadIfChanged() else { Issue.record("not invalid"); return }
+        #expect(lastGood?.fallback == "helium")
+        #expect(store.active(previousBrowser: nil).fallback == "helium")
+        try Data(validTwo.utf8).write(to: paths.config, options: .atomic)
+        #expect(fallback(store.reloadIfChanged()) == "chrome")
+        #expect(store.error == nil)
+    }
+
+    @Test func directoryCreatedLater() throws {
+        let paths = try temporaryPaths()
+        let store = ConfigStore(url: paths.config)
+        store.reload()
+        #expect(store.reloadIfChanged() == nil)
+        try write(valid, paths)
+        #expect(fallback(store.reloadIfChanged()) == "helium")
+    }
+}

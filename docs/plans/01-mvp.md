@@ -241,9 +241,11 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 13 — App: config reload
 
-- [ ] File watch with atomic-save handling (editors replace the file);
+- [x] File watch with atomic-save handling (editors replace the file);
   reload within 1 s; error state to the menu bar.
-- [ ] Test: atomic replacement, delete and recreate, invalid then valid.
+  Done as a poll of one `stat` (device, inode, size, mtime, ctime) every
+  0.5 s: a replaced file changes the inode, so nothing needs re-arming.
+- [x] Test: atomic replacement, delete and recreate, invalid then valid.
 
 ### Task 14 — Picker
 
