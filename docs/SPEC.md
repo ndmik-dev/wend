@@ -284,31 +284,53 @@ mockup (plan 1, Task 10) before they are built.
 
 ### 7.1 Picker
 
+Direction A · List, approved in `mockups/wend.html` (plan 1, Task 10).
 Non-activating `NSPanel` near the pointer (Backtern's switcher pattern:
 borderless, `canBecomeKey`, floating, follows the active Space, opaque
-background under the material).
+background under the material), one column about 330 pt wide, height that
+fits the content.
 
-- Header: host in 15 pt; source app and the path on one grey line;
-  "+N more" when links are queued.
-- Rows, up to 9: targets of the other matching rules in order, then the
-  fallback, then the remaining targets and discovered browsers.
-- Keys: `1–9` hand off; `↑↓` + `Return`; typing filters; `⌘C` copies the
+- Header: host in 15 pt; under it one grey line with the source app's icon
+  and name, then ` · ` and the path; "+N more" in plain grey at the right
+  when links are queued.
+- Rows, up to 9: a tinted well in the profile colour holding the app icon,
+  the target name in 15 pt, and a grey second line (`Chrome · Profile 2`,
+  or `fallback`); the key digit at the right edge as plain grey text, in
+  the accent on the selected row. Order: targets of the matching rules in
+  order, then the fallback, a separator, then the remaining targets and
+  discovered browsers.
+- Footer: one grey hint line: `1–9 open`, `↑↓ ↩ choose`, `⌘C copy`,
+  `⌘R rule`, `esc cancel`.
+- Keys: `1–9` hand off; `↑↓` + `Return`; typing filters (a "Filter" line
+  appears above the rows and the keys renumber from 1); `⌘C` copies the
   cleaned URL; `⌘R` copies a JSON5 rule for this host and the selected
   target, ready to paste into the config; `Esc` cancels.
+- Option held: the same picker, no extra marking.
+- Every handoff failed: an alert line above the header names what did not
+  open it; the first row is "Copy link" (`⌘C`), then the targets.
+- Not a valid link (§3.1): an alert line with the reason, the received text
+  as the header, and "Copy link" as the only row.
 - Cancel or losing focus hands off nothing. The URL stays in memory as
   "Reopen last link" in the menu until the next link arrives or 10 minutes
   pass.
 
 ### 7.2 Menu bar
 
-Template glyph; a config error turns it into the error state. Menu:
+Template glyph: the SF Symbol `arrow.triangle.branch`; a config error adds
+a red dot to it. A plain native menu:
 
-- Reopen last link (when there is one)
-- Recent: last 5 as host → target, in memory only
-- Ask every time for 15 min / 1 h
-- Open config · Set as default browser (only when it is not)
-- Open at login (`SMAppService`)
-- Quit
+- Reopen last link, with the host at the right (only while one is kept)
+- Recent: a header and the last 5 as `host → target`, in memory only, not
+  clickable
+- Ask every time ›: For 15 minutes, For 1 hour, Stop asking; while active
+  the item shows the minutes left at the right
+- Open config · Set as default browser (only when Wend is not)
+- Open at login (`SMAppService`), with a checkmark
+- Quit Wend (`⌘Q`)
+
+On a config error the menu starts with a red line `Config error:
+<path in the config>`, the message and "The last good config is in use"
+in grey, then Open config; the rest follows unchanged.
 
 ### 7.3 Settings window
 

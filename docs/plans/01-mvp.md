@@ -221,10 +221,12 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 10 — Design gate: mockups
 
-- [ ] `mockups/wend.html`: picker and menu in 2–3 directions, made-up
+- [x] `mockups/wend.html`: picker and menu in 2–3 directions, made-up
   clients, light and dark, per the owner's UI taste notes. Screenshots with
   `ui-shots.py`, a critique by a model of another family, then the owner
   picks one. Correct SPEC §7 from the choice.
+  Done: the owner picked A · List and the Branch glyph; critique by
+  Gemini and Codex (both chose A), merged into the mockup.
 
 ### Task 11 — App: event capture
 
