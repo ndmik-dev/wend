@@ -178,9 +178,9 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 4 — Matching and explain
 
-- [ ] SPEC §4.2 conditions; Option forces `ask`; evaluation returns all
+- [x] SPEC §4.2 conditions; Option forces `ask`; evaluation returns all
   matches with reasons for the misses.
-- [ ] Tests: review focus 2, globs, AND/OR, `sourceConfidence`.
+- [x] Tests: review focus 2, globs, AND/OR, `sourceConfidence`.
 
 ### Task 5 — Source resolution
 

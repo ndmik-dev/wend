@@ -34,7 +34,7 @@ public struct Link: Sendable, Equatable {
                              query: components.percentEncodedQuery))
     }
 
-    private static func normalise(host decoded: String) -> String? {
+    static func normalise(host decoded: String) -> String? {
         let forbidden = CharacterSet(charactersIn: "/?#@\\%[]:").union(.whitespacesAndNewlines).union(.controlCharacters)
         if decoded.hasPrefix("[") {
             let inner = decoded.dropFirst().dropLast()
