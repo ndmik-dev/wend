@@ -1,8 +1,8 @@
 # Wend — spec
 
 What Wend receives, how it decides, where it hands a link off, and the rules
-it may not break. Items marked **(spike)** are not verified yet; Task 1 of
-plan 1 checks them, and this spec is corrected from what it finds.
+it may not break. Platform behaviour below was checked by the Task 1
+spike of plan 1 (2026-12-16); its results are recorded under that step.
 
 ## 1. Hard rules
 
@@ -32,7 +32,7 @@ plan 1 checks them, and this spec is corrected from what it finds.
    never rewrites the config.
 7. **Processes start with an argument array**, never through a shell, and
    only with a URL that passed §3.1. The URL is the last argument, after
-   `--` if the spike shows Chromium honours it.
+   `--`.
 8. Interface strings, code, comments, docs and commits are English.
    Examples, fixtures and review notes use made-up names (Acme, Northwind,
    Kate), never the owner's real hosts, profiles or workspaces.
@@ -64,18 +64,22 @@ AppKit dependency.
   control characters, at most 32 KB. Host normalised: lowercase, IDNA to
   ASCII, no trailing dot. Userinfo (`user@host`) is kept but never used for
   matching.
-- Registration: `http` and `https` in `CFBundleURLTypes` (role `Viewer`).
-  Whether `CFBundleDocumentTypes` for `public.html` is needed to appear in
-  System Settings → Default web browser is a **(spike)**.
+- Registration: `http` and `https` in `CFBundleURLTypes` (role `Viewer`);
+  enough to become default. An ad-hoc signed Wend is not listed in System
+  Settings → Default web browser, with or without a `public.html` document
+  type, so "Set as default browser" in the menu (§7.2) is the way in.
+  Recheck the listing with the Developer ID build.
 - Becoming default: `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`
-  (async; the system asks the owner) for both schemes, then read both
-  handlers back. Before that, the previous handler is stored in
-  `UserDefaults` and offered as the initial fallback.
+  (async) for `http`, then `https`. The system shows one prompt per scheme;
+  accepting either one set both. So success is not the completion result:
+  read both handlers back, and Wend is default only when both are Wend.
+  Before that, the previous handler is stored in `UserDefaults` and
+  offered as the initial fallback.
 - The `kInternetEventClass`/`kAEGetURL` handler is installed in
   `applicationWillFinishLaunching`, from an AppKit `NSApplicationDelegate`;
+  it receives the cold-launch event before `applicationDidFinishLaunching`.
   `application(_:open:)` is not implemented, so a URL is never handled
-  twice. Which entry point receives the cold-launch event reliably is a
-  **(spike)**.
+  twice.
 - URLs are handled in arrival order. While the picker is open, new links
   that also need the picker queue behind it (the header shows "+2 more");
   links that a rule decides are handed off at once.
@@ -89,19 +93,26 @@ Best effort; a rule that names a source never matches an unknown source.
    walk parents with `proc_pidinfo(PROC_PIDTBSDINFO)` up to 8 levels.
 3. If the sender is a system relay (`lsboxd`, `lsd`, `launchd`,
    `NotificationCenter`, `usernoted`), has exited (`ESRCH`), or the walk
-   finds nothing, use the frontmost app recorded when the event arrived,
-   marked `confidence: low`. Rules match low-confidence sources only with
-   `sourceConfidence: "any"`.
-4. Which sources resolve correctly (Slack, Telegram, Calendar, Mail, Notes,
-   a terminal running `open`) is a **(spike)**; nothing here promises any of
-   them.
+   finds nothing, use the last app other than Wend that became active
+   before the event (tracked with
+   `NSWorkspace.didActivateApplicationNotification`), marked
+   `confidence: low`; on a cold launch there is none, and the source is
+   unknown. The frontmost app at arrival cannot be used: LaunchServices
+   activates Wend with the event. Rules match low-confidence sources only
+   with `sourceConfidence: "any"`.
+4. Verified to resolve directly, with high confidence: Slack, Telegram
+   Desktop, Calendar, Notes, a third-party mail client, and a terminal
+   running `open` while `open` is still alive (the walk reaches the
+   terminal in 4–5 levels). Not verified: Apple Mail, notification clicks.
 
 ### 3.3 Modifiers
 
-Read at event arrival with `CGEventSource.flagsState(.combinedSessionState)`
-(**spike**: compare with `NSEvent.modifierFlags` for Option-clicks in
-Slack, Telegram and Calendar). Option is reserved: held, it always opens the
-picker. Rules may use `shift`, `command` and `control`.
+Read at event arrival with `CGEventSource.flagsState(.combinedSessionState)`;
+it agreed with `NSEvent.modifierFlags` on every event of the spike. Option
+is reserved: held, it always opens the picker. Rules may use `shift`,
+`command` and `control`. Not every source sends an Option-click: Slack,
+Calendar notes and Notes do; Telegram Desktop opens nothing on
+Option-click.
 
 ## 4. Config
 
@@ -185,23 +196,25 @@ parameter, their order, or the fragment. Off with `clean.tracking: false`.
 | Kind | Handoff |
 |---|---|
 | `browser`, no profile | `NSWorkspace.open([url], withApplicationAt:configuration:)` |
-| Chromium `browser` + `profile`, browser not running | `NSWorkspace.openApplication(at:configuration:)` with `arguments: ["--profile-directory=<dir>", url]`, so LaunchServices starts it and the browser stays its own responsible process for camera and microphone prompts. **(spike)** |
-| Chromium `browser` + `profile`, browser running | `posix_spawn` of `<app>/Contents/MacOS/<CFBundleExecutable>` with the same arguments; Chromium forwards them to the running instance and exits. Default signal handling and an empty mask in the child (Wane lesson). **(spike)** |
+| Chromium `browser` + `profile`, browser not running | `NSWorkspace.openApplication(at:configuration:)` with `arguments: ["--profile-directory=<dir>", "--", url]`, so LaunchServices starts it and the browser stays its own responsible process for camera and microphone prompts. Never `posix_spawn` here: the browser would become Wend's child. |
+| Chromium `browser` + `profile`, browser running | `posix_spawn` of `<app>/Contents/MacOS/<CFBundleExecutable>` with the same arguments; Chromium forwards them to the running instance and exits 0 within about 0.1 s. `openApplication` cannot be used here: it ignores the arguments of a running app. Default signal handling and an empty mask in the child (Wane lesson). |
 | `app` | Apply `rewrite`; on success `NSWorkspace.open([rewritten], withApplicationAt:)`. If the rewrite does not apply, the original URL goes to `else` (default: the fallback). |
 
 `profile` is the directory name from `Local State` (`Default`,
 `Profile 2`), shown by its display name. If discovery works and the
-directory is not listed, the handoff fails before launch: Chromium would
-otherwise create a new empty profile (**spike**).
+directory is not listed, the handoff fails before launch: Chromium
+otherwise creates a new empty profile with its own window.
 
 ### 5.3 Rewrites
 
 - **slack:** `https://<sub>.slack.com/archives/<id>` where `id` starts with
   `C`, `D` or `G` → `slack://channel?team=<T…>&id=<id>`. A permalink
-  `/p<16 digits>` becomes `message=<10 digits>.<6 digits>`, and a
-  `thread_ts` query is carried over, only if the spike shows both work;
-  otherwise permalinks go to `else`. `app.slack.com/client/<T>/<id>` carries
-  both ids. `<sub>` → team id via §6.2; unknown → `else`.
+  `/p<16 digits>` adds `message=<10 digits>.<6 digits>` (Slack highlights
+  the message), and a `thread_ts` query is carried over (Slack opens the
+  thread in the side panel). `app.slack.com/client/<T>/<id>` carries both
+  ids. `<sub>` → team id via §6.2; unknown → `else`. Never guess a team id:
+  Slack answers an unknown one by only coming to the front, with no error,
+  so the handoff would look successful and the link would be lost.
 - **telegram:** `t.me/<name>` → `tg://resolve?domain=<name>`, and
   `t.me/<name>/<n>` adds `&post=<n>`, where `<name>` matches
   `[A-Za-z][A-Za-z0-9_]{3,31}` and is not reserved (`s`, `c`, `share`,
@@ -210,8 +223,8 @@ otherwise create a new empty profile (**spike**).
   `t.me/+<hash>` (not all digits) and `t.me/joinchat/<hash>` →
   `tg://join?invite=<hash>`. `t.me/c/<id>/<n>` →
   `tg://privatepost?channel=<id>&post=<n>`. `t.me/+<digits>` (a phone
-  number) and anything else → `else`. Each form is a **(spike)** on
-  Telegram Desktop.
+  number) and anything else → `else`. Telegram Desktop recognises every
+  form above.
 - Zoom, Figma, Linear, Notion: plan 2.
 
 ### 5.4 Handoff result
@@ -238,13 +251,14 @@ otherwise create a new empty profile (**spike**).
 - Chrome's `Local State` returns `EPERM` to an unprivileged process on macOS
   27.2.1 (verified 2026-12-15; Helium's reads fine). Then the profile is
   written by hand in the config and `wend doctor` says why. Full Disk Access
-  probably fixes it; whether the grant survives an ad-hoc re-sign on
-  rebuild is a **(spike)**. Wend never requires it.
+  fixes it, but for the ad-hoc signed build the grant is lost on every
+  rebuild (the CDHash changes). Wend never requires it.
 
 ### 6.2 Slack workspaces
 
 `~/Library/Application Support/Slack/storage/root-state.json` →
-`workspaces[*]` → `domain → id`. Readable without extra permissions
+`workspaces`, an object keyed by team id, each value with `domain`, `id`
+and `name` → `domain → id`. Readable without extra permissions
 (verified 2026-12-15; ids start with `T`). Config `slackWorkspaces` adds or
 overrides entries.
 

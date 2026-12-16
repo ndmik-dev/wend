@@ -60,13 +60,13 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 1 — Package, empty app, platform spike
 
-- [ ] `Package.swift`: `WendCore` (library), `wend` and `WendApp`
+- [x] `Package.swift`: `WendCore` (library), `wend` and `WendApp`
   (executables), `WendCoreTests` with `Fixtures` as resources.
-- [ ] `WendApp`: AppKit app delegate, `LSUIElement`, `dev.ndmik.wend`,
+- [x] `WendApp`: AppKit app delegate, `LSUIElement`, `dev.ndmik.wend`,
   `http`/`https` in `CFBundleURLTypes`, a menu bar item with Quit.
   `Scripts/bundle.sh [--install]` modelled on Wane's; `--install` also
   links `wend` into `~/.local/bin`.
-- [ ] Spike in the installed app. Use only synthetic links
+- [x] Spike in the installed app. Use only synthetic links
   (`https://example.com/wend-spike/<n>`, made-up Slack and Telegram ids
   where possible) and log source, modifiers and host to a file under
   `$TMPDIR`, outside the repository. Write the results under this step,
@@ -93,8 +93,69 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
   - Chrome `Local State` with Full Disk Access granted, and after a
     rebuild and re-sign;
   - a notification from the ad-hoc signed `LSUIElement` build.
-- [ ] Correct SPEC §3, §5, §6 from the findings; delete the spike logging.
-- [ ] Restore the previous default browser at the end of the spike.
+
+  **Results (2026-12-16, macOS 27.2.1, ad-hoc signed build):**
+  - Default browser: one system prompt per scheme. Declining the `http`
+    prompt (`userCanceledErr`) and accepting the `https` one still left
+    both handlers on Wend when read back. `public.html` in
+    `CFBundleDocumentTypes` is not needed to become default (set without
+    it). System Settings → Default web browser does not list Wend with or
+    without `public.html`, and with or without `LSUIElement`; every listed
+    browser has a Team ID, so the ad-hoc signature is the likely cause
+    (hypothesis, recheck with Developer ID). LaunchServices still flags
+    Wend `web-browser`.
+  - Events: the handler installed in `applicationWillFinishLaunching`
+    receives the cold-launch event before `didFinishLaunching`; five links
+    in one launch and five within a second while running all arrive, in
+    the order the senders sent them.
+  - Source: `keySenderPIDAttr` and the audit token PID agree. They resolve
+    straight to the app (no helper) for Slack, Telegram Desktop, Calendar
+    (URL field and notes), Notes and a third-party mail client; Apple Mail
+    was not tested. Terminal `open`: the sender is `open`; while it lives,
+    the parent walk reaches the terminal app in 4–5 levels; when it has
+    already exited (cold launch) `proc_pidinfo` gives `ESRCH`. The
+    frontmost app at event arrival is always Wend itself, also for real
+    clicks: LaunchServices activates Wend with the event. A notification
+    click and a link inside Chrome were not tested.
+  - Option: `CGEventSource.flagsState(.combinedSessionState)`,
+    `.hidSystemState` and `NSEvent.modifierFlags` agreed on every event.
+    Option-clicks reach Wend from Slack, Calendar notes and Notes. Telegram
+    Desktop does not open a link on Option-click at all. Calendar URL field
+    with Option: not tested.
+  - Chromium handoff, Chrome and Helium alike:
+    - not running: `openApplication` with
+      `["--profile-directory=<dir>", url]` opens one tab in that profile's
+      window; the browser's parent is launchd and it is its own responsible
+      process, so camera and microphone prompts belong to the browser (the
+      Meet prompt itself was not tried);
+    - running: `posix_spawn` of the executable prints "Opening in existing
+      browser session.", exits 0 in 100–120 ms and opens one tab in the
+      requested profile's window, also when another profile's window is in
+      front; no extra window;
+    - running: `openApplication` with arguments only activates the browser
+      and ignores the URL;
+    - not running: `posix_spawn` makes the browser Wend's child (Wend is
+      its responsible process) and the child never exits within 5 s;
+    - `--` before the URL works;
+    - a profile directory that does not exist is created as a new profile,
+      with its own window.
+  - Slack (`slack://channel?team=<T>&id=<id>`): `D` and `G` ids open the
+    conversation (`C` not tried; same form). `message=<10>.<6>` opens and
+    highlights the message; adding `thread_ts=<10>.<6>` opens the thread in
+    the side panel. An unknown team id only brings Slack to the front, with
+    no error: the handoff looks successful while the link is lost.
+  - Telegram Desktop: `tg://resolve?domain=`, `&post=`, `tg://join?invite=`
+    and `tg://privatepost?channel=&post=` are all recognised (made-up
+    invite and private post show Telegram's own "invalid" message).
+  - Slack `root-state.json`: `workspaces` is an object keyed by team id,
+    not an array; each value has `domain`, `id`, `name`.
+  - Chrome `Local State`: `EPERM` without Full Disk Access; readable with
+    it; the grant is lost on every rebuild (the ad-hoc CDHash changes).
+    Helium's is readable without it.
+  - Notification: posted and shown from the ad-hoc `LSUIElement` build once
+    the owner allowed it in the system prompt.
+- [x] Correct SPEC §3, §5, §6 from the findings; delete the spike logging.
+- [x] Restore the previous default browser at the end of the spike.
 
 ### Task 2 — Config
 
