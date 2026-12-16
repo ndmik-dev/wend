@@ -1,0 +1,324 @@
+# Wend — spec
+
+What Wend receives, how it decides, where it hands a link off, and the rules
+it may not break. Items marked **(spike)** are not verified yet; Task 1 of
+plan 1 checks them, and this spec is corrected from what it finds.
+
+## 1. Hard rules
+
+1. **Never lose a link.** Every received `http(s)` URL is handed off to a
+   target, or shown in the picker. Only the owner's cancel or dismissal of
+   the picker drops it, and even then it stays reopenable (§7.1). If a
+   handoff fails (§5.4), Wend hands the URL to the fallback browser (§4.1)
+   and says so in a notification; if that fails too, the picker opens with
+   the URL and a Copy action. Wend guarantees the handoff, not what the
+   receiving app does with it.
+2. **Never open a link in Wend itself.** The fallback browser and every
+   target are checked against Wend's own bundle id, and `else` chains
+   (§5.2) must end within 3 steps without a cycle. A config that breaks
+   this is rejected by `wend validate` and by the app on load.
+3. **No network requests** of its own. No telemetry, no update check, no
+   short-link expansion, no favicon fetching.
+4. **No URL is stored in full.** Logs, the unified log, the recent list and
+   notifications carry scheme, host and rule name only. Path, query and
+   fragment live only in memory (the picker, "Reopen last link") and are
+   never written anywhere.
+5. **Read only what §6 names.** Browser `Local State` →
+   `profile.info_cache[*].{name, profile_highlight_color}`; Slack
+   `root-state.json` → `workspaces[*].{domain, id, name}`. Parsers decode
+   only those fields. Never cookies, history, tabs or credentials.
+6. **Write only** `~/.config/wend/wend.json5`, and only through `wend init`
+   when the file does not exist yet, plus Wend's own `UserDefaults`. The app
+   never rewrites the config.
+7. **Processes start with an argument array**, never through a shell, and
+   only with a URL that passed §3.1. The URL is the last argument, after
+   `--` if the spike shows Chromium honours it.
+8. Interface strings, code, comments, docs and commits are English.
+   Examples, fixtures and review notes use made-up names (Acme, Northwind,
+   Kate), never the owner's real hosts, profiles or workspaces.
+
+## 2. Flow
+
+```
+GURL Apple Event
+→ validate URL (§3.1)
+→ context: source app, modifiers (§3)
+→ clean URL (§5.1)
+→ rules: Option held → picker; else first match wins (§4)
+→ target: rewrite, then hand off (§5)
+→ on failure: else chain, then fallback, then picker (§1.1)
+```
+
+The same pipeline, without the Apple Event and the handoff, runs in
+`wend test` and `wend explain` (§8). It lives in `WendCore`, which has no
+AppKit dependency.
+
+## 3. Input and context
+
+### 3.1 URL
+
+- Only `http` and `https` are routed. Any other scheme that reaches the
+  handler is dropped with a log line naming the scheme only; it is never
+  passed to `NSWorkspace` or a process.
+- Validation: parses with `URLComponents`, has a host, no whitespace or
+  control characters, at most 32 KB. Host normalised: lowercase, IDNA to
+  ASCII, no trailing dot. Userinfo (`user@host`) is kept but never used for
+  matching.
+- Registration: `http` and `https` in `CFBundleURLTypes` (role `Viewer`).
+  Whether `CFBundleDocumentTypes` for `public.html` is needed to appear in
+  System Settings → Default web browser is a **(spike)**.
+- Becoming default: `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`
+  (async; the system asks the owner) for both schemes, then read both
+  handlers back. Before that, the previous handler is stored in
+  `UserDefaults` and offered as the initial fallback.
+- The `kInternetEventClass`/`kAEGetURL` handler is installed in
+  `applicationWillFinishLaunching`, from an AppKit `NSApplicationDelegate`;
+  `application(_:open:)` is not implemented, so a URL is never handled
+  twice. Which entry point receives the cold-launch event reliably is a
+  **(spike)**.
+- URLs are handled in arrival order. While the picker is open, new links
+  that also need the picker queue behind it (the header shows "+2 more");
+  links that a rule decides are handed off at once.
+
+### 3.2 Source app
+
+Best effort; a rule that names a source never matches an unknown source.
+
+1. Read `keySenderPIDAttr` (and `keySenderAuditTokenAttr` when present).
+2. PID → `NSRunningApplication`. Without a bundle id (helper, XPC service),
+   walk parents with `proc_pidinfo(PROC_PIDTBSDINFO)` up to 8 levels.
+3. If the sender is a system relay (`lsboxd`, `lsd`, `launchd`,
+   `NotificationCenter`, `usernoted`), has exited (`ESRCH`), or the walk
+   finds nothing, use the frontmost app recorded when the event arrived,
+   marked `confidence: low`. Rules match low-confidence sources only with
+   `sourceConfidence: "any"`.
+4. Which sources resolve correctly (Slack, Telegram, Calendar, Mail, Notes,
+   a terminal running `open`) is a **(spike)**; nothing here promises any of
+   them.
+
+### 3.3 Modifiers
+
+Read at event arrival with `CGEventSource.flagsState(.combinedSessionState)`
+(**spike**: compare with `NSEvent.modifierFlags` for Option-clicks in
+Slack, Telegram and Calendar). Option is reserved: held, it always opens the
+picker. Rules may use `shift`, `command` and `control`.
+
+## 4. Config
+
+### 4.1 File
+
+`~/.config/wend/wend.json5`, written by hand; `wend init` creates a starter
+file with discovered browsers when none exists. Decoded with
+`JSONDecoder.allowsJSON5` (comments, trailing commas, unquoted keys; no
+dependency). Verified 2026-12-16 on Swift 6.4, macOS 27.2.1, with two
+limits that shape the format:
+
+- Duplicate object keys are silently collapsed. So `targets` and `rules`
+  are arrays and ids are checked for duplicates; a key repeated inside one
+  object is a known, documented blind spot.
+- Syntax errors come with line and column. Semantic errors are reported by
+  path and rule name (`rules[3] "Acme tools": open "acme2" is not a
+  target`), not by line.
+
+Unknown keys are errors, not warnings: a typo like `hots` would otherwise
+make a rule match everything. The file is watched; a change reloads within
+1 s. An invalid file keeps the last good version active and the menu bar
+item shows the error. With no file at all, Wend works with
+`unmatched: "ask"` and the stored previous default browser as fallback.
+
+```json5
+{
+  version: 1,
+  fallback: "helium",            // target id; never Wend itself
+  unmatched: "ask",              // "ask" | target id
+  clean: { tracking: true },     // §5.1
+  slackWorkspaces: [             // optional; adds to or overrides §6.2
+    { domain: "northwind-team", id: "T0NORTHWND" },
+  ],
+
+  targets: [
+    { id: "acme",      browser: "com.google.Chrome", profile: "Profile 2" },
+    { id: "northwind", browser: "com.google.Chrome", profile: "Profile 3" },
+    { id: "helium",    browser: "net.imput.helium" },
+    { id: "slack",     app: "com.tinyspeck.slackmacgap", rewrite: "slack", else: "helium" },
+    { id: "telegram",  app: "com.tdesktop.Telegram", rewrite: "telegram", else: "helium" },
+  ],
+
+  rules: [
+    { name: "Slack", host: "*.slack.com", open: "slack" },
+    { name: "Acme tools", host: ["*.acme.atlassian.net", "gitlab.acme.io"], open: "acme" },
+    { name: "Acme GitHub", host: "github.com", path: "/acme-inc/**", open: "acme" },
+    { name: "Meet", host: "meet.google.com", open: "ask" },  // calendar rules: plan 2
+    { name: "Local dev", host: ["localhost", "127.0.0.1"], open: "helium" },
+  ],
+}
+```
+
+### 4.2 Matching
+
+- A rule matches when every condition it names matches (AND); a list
+  inside one condition matches any element (OR).
+- `host`: exact, or `*.example.com`, which matches `example.com` and any
+  subdomain on a label boundary (`notexample.com` and
+  `example.com.evil.io` do not match). Compared after §3.1 normalisation.
+- `path`: glob, `*` within one segment, `**` across segments. `query`:
+  `key` or `key=value` present, compared on percent-encoded items.
+- `from`: source bundle id (§3.2). `sourceConfidence`: `"high"` (default)
+  or `"any"`. `modifiers`: `shift`, `command`, `control`.
+- `open`: a target id or `"ask"`.
+- Evaluation returns **all** matching rules in order; the first one
+  decides, the rest seed the picker order (§7.1) and `wend explain`.
+- No regex and no scripting in plan 1.
+
+## 5. Targets
+
+### 5.1 Cleaning
+
+Before matching, remove `utm_*`, `fbclid`, `gclid`, `dclid`, `msclkid`,
+`mc_eid`, `igshid`, and `si` on `youtube.com`, `youtu.be` and
+`open.spotify.com`. Work on the percent-encoded query
+(`percentEncodedQueryItems`), so `%2B` stays `%2B`. Never touch any other
+parameter, their order, or the fragment. Off with `clean.tracking: false`.
+
+### 5.2 Kinds
+
+| Kind | Handoff |
+|---|---|
+| `browser`, no profile | `NSWorkspace.open([url], withApplicationAt:configuration:)` |
+| Chromium `browser` + `profile`, browser not running | `NSWorkspace.openApplication(at:configuration:)` with `arguments: ["--profile-directory=<dir>", url]`, so LaunchServices starts it and the browser stays its own responsible process for camera and microphone prompts. **(spike)** |
+| Chromium `browser` + `profile`, browser running | `posix_spawn` of `<app>/Contents/MacOS/<CFBundleExecutable>` with the same arguments; Chromium forwards them to the running instance and exits. Default signal handling and an empty mask in the child (Wane lesson). **(spike)** |
+| `app` | Apply `rewrite`; on success `NSWorkspace.open([rewritten], withApplicationAt:)`. If the rewrite does not apply, the original URL goes to `else` (default: the fallback). |
+
+`profile` is the directory name from `Local State` (`Default`,
+`Profile 2`), shown by its display name. If discovery works and the
+directory is not listed, the handoff fails before launch: Chromium would
+otherwise create a new empty profile (**spike**).
+
+### 5.3 Rewrites
+
+- **slack:** `https://<sub>.slack.com/archives/<id>` where `id` starts with
+  `C`, `D` or `G` → `slack://channel?team=<T…>&id=<id>`. A permalink
+  `/p<16 digits>` becomes `message=<10 digits>.<6 digits>`, and a
+  `thread_ts` query is carried over, only if the spike shows both work;
+  otherwise permalinks go to `else`. `app.slack.com/client/<T>/<id>` carries
+  both ids. `<sub>` → team id via §6.2; unknown → `else`.
+- **telegram:** `t.me/<name>` → `tg://resolve?domain=<name>`, and
+  `t.me/<name>/<n>` adds `&post=<n>`, where `<name>` matches
+  `[A-Za-z][A-Za-z0-9_]{3,31}` and is not reserved (`s`, `c`, `share`,
+  `addstickers`, `addemoji`, `addtheme`, `joinchat`, `proxy`, `socks`,
+  `iv`, `login`, `invoice`, `boost`, `bg`, `confirmphone`, `setlanguage`).
+  `t.me/+<hash>` (not all digits) and `t.me/joinchat/<hash>` →
+  `tg://join?invite=<hash>`. `t.me/c/<id>/<n>` →
+  `tg://privatepost?channel=<id>&post=<n>`. `t.me/+<digits>` (a phone
+  number) and anything else → `else`. Each form is a **(spike)** on
+  Telegram Desktop.
+- Zoom, Figma, Linear, Notion: plan 2.
+
+### 5.4 Handoff result
+
+- `NSWorkspace` calls: success is the completion handler without error.
+- `posix_spawn` to a running Chromium: success is exit status 0 within 5 s;
+  a non-zero status, a timeout, or a spawn error is a failure. The child is
+  always reaped; on timeout it is left running (it may be the browser
+  itself, if it was not running after all) and the failure is reported.
+- A failure walks `else`, then the fallback, then the picker (§1.1).
+
+## 6. Discovery
+
+### 6.1 Browsers and profiles
+
+- Installed browsers: `NSWorkspace.urlsForApplications(toOpen:)` for an
+  `https` URL, deduplicated by bundle id (prefer `/Applications`, then
+  `~/Applications`), dropping paths under `/Volumes`, `Caches` and App
+  Translocation, and Wend itself. On this Mac it also returns T3 Code and
+  Playwright browsers; they are listed, since a target may be any app.
+- Chromium profiles: `<Application Support>/<vendor dir>/Local State` →
+  `profile.info_cache`. Vendor dirs: Chrome `Google/Chrome`, Helium
+  `net.imput.helium`.
+- Chrome's `Local State` returns `EPERM` to an unprivileged process on macOS
+  27.2.1 (verified 2026-12-15; Helium's reads fine). Then the profile is
+  written by hand in the config and `wend doctor` says why. Full Disk Access
+  probably fixes it; whether the grant survives an ad-hoc re-sign on
+  rebuild is a **(spike)**. Wend never requires it.
+
+### 6.2 Slack workspaces
+
+`~/Library/Application Support/Slack/storage/root-state.json` →
+`workspaces[*]` → `domain → id`. Readable without extra permissions
+(verified 2026-12-15; ids start with `T`). Config `slackWorkspaces` adds or
+overrides entries.
+
+## 7. Interface
+
+Quiet native look: system font, titles 15 pt, real app icons, profile
+colour from `Local State` in a tinted well, one accent on the selected row,
+colour only for state. No badges, no capitals. Screens are approved as a
+mockup (plan 1, Task 10) before they are built.
+
+### 7.1 Picker
+
+Non-activating `NSPanel` near the pointer (Backtern's switcher pattern:
+borderless, `canBecomeKey`, floating, follows the active Space, opaque
+background under the material).
+
+- Header: host in 15 pt; source app and the path on one grey line;
+  "+N more" when links are queued.
+- Rows, up to 9: targets of the other matching rules in order, then the
+  fallback, then the remaining targets and discovered browsers.
+- Keys: `1–9` hand off; `↑↓` + `Return`; typing filters; `⌘C` copies the
+  cleaned URL; `⌘R` copies a JSON5 rule for this host and the selected
+  target, ready to paste into the config; `Esc` cancels.
+- Cancel or losing focus hands off nothing. The URL stays in memory as
+  "Reopen last link" in the menu until the next link arrives or 10 minutes
+  pass.
+
+### 7.2 Menu bar
+
+Template glyph; a config error turns it into the error state. Menu:
+
+- Reopen last link (when there is one)
+- Recent: last 5 as host → target, in memory only
+- Ask every time for 15 min / 1 h
+- Open config · Set as default browser (only when it is not)
+- Open at login (`SMAppService`)
+- Quit
+
+### 7.3 Settings window
+
+Not in plan 1. The config file and the `wend` CLI cover it.
+
+## 8. CLI
+
+`wend`, a thin executable over `WendCore`; `bundle.sh --install` links it
+into `~/.local/bin`.
+
+- `wend test <url> [--from <bundle-id>] [--mod shift|command|control]
+  [--config <path>]` → cleaned URL, deciding rule, target, rewritten URL,
+  handoff plan. Hands off nothing.
+- `wend explain …` → as `test`, plus every rule and why it did or did not
+  match.
+- `wend validate [--config <path>]` → errors as in §4.1; exit 1 on error.
+- `wend profiles` → discovered browsers, profiles and Slack workspaces.
+- `wend doctor` → default handler for both schemes and the stored previous
+  one, access to §6 sources, config validity.
+- `wend init` → writes a starter config if none exists (hard rule 6).
+- `--json` on every command except `init`.
+
+## 9. Packaging
+
+SwiftPM, no Xcode project, no dependencies. `WendCore` (library), `wend`
+(CLI), `WendApp` (AppKit app delegate, SwiftUI views), bundled by
+`Scripts/bundle.sh` into `Wend.app` (`LSUIElement`, `dev.ndmik.wend`).
+Ad-hoc signed in plan 1; Developer ID, notarization and
+`ndmik/homebrew-tap` before the public release.
+
+## 10. Later (plan 2+)
+
+- Calendar: EventKit lookup of the event holding a meeting URL, rules by
+  calendar or account, "Next meeting → Join in …" in the menu.
+- Settings window with a rules list and a live tester; learned rules.
+- Zoom, Figma, Linear, Notion rewrites.
+- Zen, Firefox (`profiles.ini`), Orion, Safari profiles.
+- Browser extension (Native Messaging) for links clicked inside a browser.
+- Focus filters, a hotkey to route the clipboard URL.
+- Developer ID, notarization, Sparkle, Homebrew tap.
