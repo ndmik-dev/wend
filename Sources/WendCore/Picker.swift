@@ -71,7 +71,7 @@ public struct PickerState: Sendable, Equatable {
             alert = nil
         } else {
             rows = [PickerRow(action: .copy, name: "Copy link")] + built
-            alert = "\(Self.list(failed.map(Self.displayName))) did not open it. Pick another or copy it."
+            alert = "\(Self.list(failed.map(Target.displayName))) did not open it. Pick another or copy it."
         }
     }
 
@@ -141,12 +141,6 @@ public struct PickerState: Sendable, Equatable {
 
     // MARK: Text
 
-    static func displayName(_ id: String) -> String {
-        id.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " })
-            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
-            .joined(separator: " ")
-    }
-
     private static func row(_ target: Target, isFallback: Bool, endsGroup: Bool,
                             _ discovery: DiscoveryReport, _ names: [String: String]) -> PickerRow {
         let appName = names[target.bundleID.lowercased()]
@@ -160,7 +154,7 @@ public struct PickerState: Sendable, Equatable {
                 .first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?
                 .profiles?.first { $0.directory == profile }?.color
         }
-        return PickerRow(action: .target(target.id), name: displayName(target.id), detail: isFallback ? "fallback" : detail,
+        return PickerRow(action: .target(target.id), name: Target.displayName(target.id), detail: isFallback ? "fallback" : detail,
                          bundleID: target.bundleID, color: color, endsGroup: endsGroup)
     }
 

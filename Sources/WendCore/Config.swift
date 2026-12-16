@@ -127,7 +127,7 @@ public struct ConfigError: Error, Sendable, Equatable, CustomStringConvertible {
 }
 
 extension Wend {
-    static func isWend(_ bundleID: String) -> Bool {
+    public static func isWend(_ bundleID: String) -> Bool {
         bundleID.caseInsensitiveCompare(bundleIdentifier) == .orderedSame
     }
 }

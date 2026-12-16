@@ -264,9 +264,14 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 15 — Menu bar
 
-- [ ] SPEC §7.2, including "Set as default browser" and "Open at login".
-- [ ] Tests on the menu state model: recent list holds hosts only, reopen
+- [x] SPEC §7.2, including "Set as default browser" and "Open at login".
+- [x] Tests on the menu state model: recent list holds hosts only, reopen
   expiry.
+
+  Reopen expiry is tested with the picker (`ReopenSlotTests`). Not yet
+  seen live: the menu itself (System Events cannot reach the status item
+  here), "Set as default browser" and "Open at login"; both change the
+  owner's system and wait for the owner.
 
 > **Codex review gate 2** — Tasks 11–15.
 

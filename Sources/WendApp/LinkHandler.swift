@@ -14,6 +14,8 @@ final class LinkHandler: NSObject {
     private var environment = RoutingEnvironment(slackTeams: [:], profiles: [:])
     private var discovery = DiscoveryReport()
     let picker = PickerController()
+    var recent = RecentLinks()
+    var ask = AskEveryTime()
     private var appNames: [String: String] = [:]
     private let runner = HandoffRunner(launcher: SystemLauncher())
     /// The handoff of the previous link; each one waits for it, so links open in arrival order.
@@ -73,7 +75,8 @@ final class LinkHandler: NSObject {
         let received = ReceivedEvent(text: text, senderPID: pid, flags: flags)
         let config = config
         let context = received.context(processes, lastActiveApp: tracker.lastActive)
-        let route = decide(text, context, config, environment)
+        var route = decide(text, context, config, environment)
+        if ask.isActive(at: Date()) { route = route.askingEveryTime(context) }
         log.info("\(route.logLine, privacy: .public)")
         picker.linkArrived()
         switch route {
@@ -94,6 +97,7 @@ final class LinkHandler: NSObject {
             let delivery = await runner.deliver(link, to: target, config, environment)
             for line in delivery.logLines(link) { log.info("\(line, privacy: .public)") }
             if let notice = delivery.notice { notify(notice) }
+            if case .delivered(let id) = delivery.result { recent.record(link, target: name(of: id, config)) }
             if delivery.result == .needsPicker {
                 log.error("\(link.redacted, privacy: .public) → picker (handoff failed)")
                 var failed = origin
@@ -101,6 +105,14 @@ final class LinkHandler: NSObject {
                 picker.add(failed)
             }
         }
+    }
+
+    /// A config target by its display name; a browser picked from discovery by its app name.
+    private func name(of id: String, _ config: Config) -> String {
+        if case .browser(let bundleID, nil)? = config.target(id)?.kind, bundleID == id {
+            return discovery.browsers.first { $0.bundleID == id }?.name ?? id
+        }
+        return Target.displayName(id)
     }
 
     private func chosen(_ pending: PendingLink, _ action: PickerRow.Action) {

@@ -34,6 +34,8 @@ public enum PickerReason: Sendable, Equatable {
     case invalid(LinkRejection)
     /// Every handoff of the chain failed (SPEC §1.1): these target ids, in the order tried.
     case handoffFailed([String])
+    /// "Ask every time" was on (SPEC §7.2).
+    case askEveryTime
 }
 
 /// A link waiting for the owner's choice.
@@ -76,6 +78,7 @@ public enum Route: Sendable, Equatable {
             case .option: "Option held"
             case .invalid(let reason): "\(reason)"
             case .handoffFailed: "handoff failed"
+            case .askEveryTime: "ask every time"
             }
             return "\(link.redacted) → picker (\(why))"
         case .handoff(let link, let target, let evaluation):
