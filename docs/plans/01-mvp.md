@@ -230,7 +230,7 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 11 — App: event capture
 
-- [ ] The Apple Event handler (SPEC §3.1), source capture with the real
+- [x] The Apple Event handler (SPEC §3.1), source capture with the real
   process table, modifiers as the spike decided; events feed the `WendCore`
   pipeline.
 
