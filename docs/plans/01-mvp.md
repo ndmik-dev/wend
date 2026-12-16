@@ -205,10 +205,10 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 8 — Pipeline and handoff chain
 
-- [ ] `HandoffPlan` per SPEC §5.2; the pipeline of §2; the failure chain of
+- [x] `HandoffPlan` per SPEC §5.2; the pipeline of §2; the failure chain of
   §1.1 and §5.4 over a `Launcher` protocol; the picker queue of §3.1 as
   state.
-- [ ] Tests with a fake launcher: async success and failure, timeout, each
+- [x] Tests with a fake launcher: async success and failure, timeout, each
   step of the chain, queueing; review focus 1 (flag-looking URL), 6, 7, 8.
 
 ### Task 9 — CLI
