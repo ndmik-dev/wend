@@ -136,7 +136,10 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
       and ignores the URL;
     - not running: `posix_spawn` makes the browser Wend's child (Wend is
       its responsible process) and the child never exits within 5 s;
-    - `--` before the URL works;
+    - `--` before the URL works, cold through LaunchServices arguments
+      too (checked on Helium with `open --args`);
+    - running with no window open: the executable opens a new window with
+      the one tab and exits 0 (Helium);
     - a profile directory that does not exist is created as a new profile,
       with its own window.
   - Slack (`slack://channel?team=<T>&id=<id>`): `D` and `G` ids open the
