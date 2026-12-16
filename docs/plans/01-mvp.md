@@ -172,9 +172,9 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 3 — URL validation and cleaning
 
-- [ ] SPEC §3.1 validation and normalisation; §5.1 cleaning on
+- [x] SPEC §3.1 validation and normalisation; §5.1 cleaning on
   percent-encoded items.
-- [ ] Tests: review focus 1 (validation part) and 3.
+- [x] Tests: review focus 1 (validation part) and 3.
 
 ### Task 4 — Matching and explain
 
