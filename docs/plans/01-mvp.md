@@ -236,7 +236,7 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 12 — App: launcher
 
-- [ ] The real `Launcher`: `NSWorkspace` calls and `posix_spawn` per §5.2,
+- [x] The real `Launcher`: `NSWorkspace` calls and `posix_spawn` per §5.2,
   results per §5.4; notification when the fallback was used (host only).
 
 ### Task 13 — App: config reload

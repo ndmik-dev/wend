@@ -30,3 +30,35 @@ struct SystemProcessTable: ProcessTable {
         return ProcessEntry(pid: pid, parent: Int32(info.pbi_ppid), name: name, bundleID: bundleID)
     }
 }
+
+/// Hands a plan to the system per SPEC §5.2; answers per §5.4. Failure texts never carry the URL.
+struct SystemLauncher: Launcher {
+    static let spawnTimeout = Duration.seconds(5)
+
+    func launch(_ plan: HandoffPlan) async -> LaunchResult {
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: plan.bundleID) else {
+            return .failure("\(plan.bundleID) is not installed")
+        }
+        switch plan {
+        case .open(let url, _):
+            return await describe { try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) }
+        case .profile(let bundleID, let arguments):
+            if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.arguments = arguments
+                return await describe { try await NSWorkspace.shared.openApplication(at: app, configuration: configuration) }
+            }
+            guard let executable = Bundle(url: app)?.executableURL else { return .failure("no executable in \(app.lastPathComponent)") }
+            return await Spawn.run(executable.path, arguments, timeout: Self.spawnTimeout)
+        }
+    }
+
+    private func describe(_ call: () async throws -> some Any) async -> LaunchResult {
+        do {
+            _ = try await call()
+            return .success
+        } catch let error as NSError {
+            return .failure("\(error.domain) \(error.code)")
+        }
+    }
+}
