@@ -184,9 +184,9 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 5 — Source resolution
 
-- [ ] SPEC §3.2 over an injected process table and frontmost snapshot,
+- [x] SPEC §3.2 over an injected process table and frontmost snapshot,
   shaped by the spike's findings.
-- [ ] Tests: helper without bundle id, each system relay, exited sender,
+- [x] Tests: helper without bundle id, each system relay, exited sender,
   a parent loop, depth limit.
 
 ### Task 6 — Discovery
