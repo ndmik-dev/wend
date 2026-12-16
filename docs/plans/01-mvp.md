@@ -162,13 +162,13 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 2 — Config
 
-- [ ] Types for SPEC §4.1; JSON5 decoding; unknown keys rejected;
+- [x] Types for SPEC §4.1; JSON5 decoding; unknown keys rejected;
   validation of ids, targets, self-targeting and `else` chains; errors as
   in §4.1.
-- [ ] `ConfigStore`: load, keep the last good config, expose the error;
+- [x] `ConfigStore`: load, keep the last good config, expose the error;
   behaviour with no file.
-- [ ] Starter config for `wend init` from discovered browsers.
-- [ ] Tests: the SPEC example decodes; review focus 4.
+- [x] Starter config for `wend init` from discovered browsers.
+- [x] Tests: the SPEC example decodes; review focus 4.
 
 ### Task 3 — URL validation and cleaning
 
