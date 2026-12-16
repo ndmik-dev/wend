@@ -198,9 +198,9 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 7 — Rewrites
 
-- [ ] SPEC §5.3 slack and telegram, as far as the spike confirmed them;
+- [x] SPEC §5.3 slack and telegram, as far as the spike confirmed them;
   each returns `nil` when it does not apply.
-- [ ] Tests: every form, and near misses (`slack.com` pages, reserved
+- [x] Tests: every form, and near misses (`slack.com` pages, reserved
   Telegram paths, `t.me/+<digits>`).
 
 ### Task 8 — Pipeline and handoff chain

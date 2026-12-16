@@ -223,8 +223,9 @@ otherwise creates a new empty profile with its own window.
   `t.me/+<hash>` (not all digits) and `t.me/joinchat/<hash>` →
   `tg://join?invite=<hash>`. `t.me/c/<id>/<n>` →
   `tg://privatepost?channel=<id>&post=<n>`. `t.me/+<digits>` (a phone
-  number) and anything else → `else`. Telegram Desktop recognises every
-  form above.
+  number) and anything else → `else`, as is any `t.me` link with a query
+  or fragment (`?start=` for bots, `?comment=`), which `tg://` would drop.
+  Telegram Desktop recognises every form above.
 - Zoom, Figma, Linear, Notion: plan 2.
 
 ### 5.4 Handoff result
