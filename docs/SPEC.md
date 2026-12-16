@@ -60,6 +60,8 @@ AppKit dependency.
 - Only `http` and `https` are routed. Any other scheme that reaches the
   handler is dropped with a log line naming the scheme only; it is never
   passed to `NSWorkspace` or a process.
+- An `http(s)` URL that fails the validation below is never handed off,
+  but never lost either (hard rule 1): the picker shows it with Copy only.
 - Validation: parses with `URLComponents`, has a host, no whitespace or
   control characters, at most 32 KB. Host normalised: lowercase, IDNA to
   ASCII, no trailing dot. Userinfo (`user@host`) is kept but never used for
