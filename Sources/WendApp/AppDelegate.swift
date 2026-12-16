@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch state {
         case .missing: log.info("config: no file")
         case .loaded: log.info("config: loaded")
-        case .invalid(let error, _): log.error("config error: \(error.messages.joined(separator: "; "), privacy: .public)")
+        case .invalid(let error, _): log.error("\(error.logLine, privacy: .public)")
         }
         links.refresh(Discovery.run(.user, WorkspaceLookup()))
         menu?.showConfigState()

@@ -124,6 +124,23 @@ public struct ConfigError: Error, Sendable, Equatable, CustomStringConvertible {
     }
 
     public var description: String { messages.joined(separator: "\n") }
+
+    /// Where each problem is, without the quoted values: a message can quote a pasted URL (hard rule 4).
+    public var logLine: String {
+        let places = messages.map { message in message.range(of: ": ").map { String(message[..<$0.lowerBound]) } ?? "config" }
+        return "config error: " + places.joined(separator: "; ")
+    }
+}
+
+extension Config {
+    /// A browser the owner picked from discovery, as a plain target with an id no config target uses.
+    public func addingPickedBrowser(_ bundleID: String) -> (config: Config, id: String) {
+        var id = "picked \(bundleID)"
+        while target(id) != nil { id += "'" }
+        var config = self
+        config.targets.append(Target(id: id, kind: .browser(bundleID: bundleID, profile: nil)))
+        return (config, id)
+    }
 }
 
 extension Wend {

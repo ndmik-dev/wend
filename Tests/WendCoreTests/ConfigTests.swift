@@ -317,3 +317,17 @@ private func config(targets: String = """
         #expect(messages.count == 3)
     }
 }
+
+/// Gate 2: a config error can quote a pasted URL; the log keeps only where the problem is (hard rule 4).
+@Suite struct ConfigErrorLogTests {
+    @Test func logLineNamesPlacesOnly() {
+        let error = ConfigError([
+            "rules[3] \"Acme\": \"https://acme.example/private?token=abc#frag\" is not a host or *.host pattern",
+            "fallback: \"nope\" is not a target",
+            "line 3, column 5: unexpected character",
+            "version must be 1",
+        ])
+        #expect(error.logLine == "config error: rules[3] \"Acme\"; fallback; line 3, column 5; config")
+        #expect(!error.logLine.contains("token"))
+    }
+}

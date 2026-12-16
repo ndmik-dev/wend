@@ -20,7 +20,7 @@ private final class PickerPanel: NSPanel {
 @MainActor
 final class PickerController: NSObject, NSWindowDelegate {
     /// The owner picked a target or a discovered browser for this link.
-    var onChoose: ((PendingLink, PickerRow.Action) -> Void)?
+    var onChoose: ((PendingLink, PickerRow.Action, Config) -> Void)?
     /// Builds the state for a link with the current config and discovery.
     var makeState: ((PendingLink) -> PickerState)?
 
@@ -142,11 +142,11 @@ final class PickerController: NSObject, NSWindowDelegate {
     }
 
     private func choose(_ row: PickerRow) {
-        guard let pending = state?.pending else { return }
+        guard let state else { return }
         if row.action == .copy {
-            copy(pending.text)
+            copy(state.pending.text)
         } else {
-            onChoose?(pending, row.action)
+            onChoose?(state.pending, row.action, state.config)
         }
         close()
     }

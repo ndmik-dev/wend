@@ -273,7 +273,7 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
   here), "Set as default browser" and "Open at login"; both change the
   owner's system and wait for the owner.
 
-> **Codex review gate 2** — Tasks 11–15.
+> **Codex review gate 2** — Tasks 11–15. Done: [gate-2](../reviews/gate-2.md).
 
 ### Task 16 — Live check
 

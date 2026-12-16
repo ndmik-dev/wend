@@ -225,3 +225,35 @@ private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.act
         #expect(slot.take(at: start.addingTimeInterval(601)) == nil)
     }
 }
+
+/// Gate 2: the config can change between the decision and the picker.
+@Suite struct PickerReloadTests {
+    @Test func staleRuleIndexesAfterAReloadDoNotCrash() {
+        let link = pending("https://jira.acme.io/x", option: true)
+        var reloaded = config
+        reloaded.rules = [Rule(name: "Other", host: ["northwind.io"], open: .target("kate"))]
+        let state = PickerState(link, config: reloaded, discovery: discovery, appNames: names)
+        #expect(state.rows.first?.action == .target("helium"))
+        #expect(state.config == reloaded)
+    }
+
+    @Test func aReorderedRuleIsNotTakenForTheOldOne() {
+        let link = pending("https://jira.acme.io/x", option: true)
+        var reloaded = config
+        reloaded.rules = [Rule(name: "Kate", host: ["*.acme.io"], open: .target("kate")),
+                          Rule(name: "Unrelated", host: ["*.acme.io"], open: .target("northwind"))]
+        let state = PickerState(link, config: reloaded, discovery: discovery, appNames: names)
+        #expect(state.rows.first?.action == .target("helium"))
+    }
+
+    @Test func pickedBrowserNeverCollidesWithATarget() {
+        var colliding = config
+        colliding.targets.append(Target(id: chrome, kind: .browser(bundleID: chrome, profile: "Profile 3")))
+        let (withBrowser, id) = colliding.addingPickedBrowser(chrome)
+        #expect(id != chrome)
+        #expect(withBrowser.target(id)?.kind == .browser(bundleID: chrome, profile: nil))
+        #expect(withBrowser.target(chrome)?.kind == .browser(bundleID: chrome, profile: "Profile 3"))
+        let (plain, plainID) = config.addingPickedBrowser("org.mozilla.firefox")
+        #expect(plain.target(plainID)?.kind == .browser(bundleID: "org.mozilla.firefox", profile: nil))
+    }
+}

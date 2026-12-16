@@ -25,6 +25,9 @@ public struct PickerState: Sendable, Equatable {
     public static let maxVisible = 9
 
     public let pending: PendingLink
+    /// The config the rows were built from; a choice is handed off by this one, so a reload while the picker
+    /// is open cannot send the link somewhere other than the row said.
+    public let config: Config
     public let rows: [PickerRow]
     public let alert: String?
     public private(set) var filter = ""
@@ -34,6 +37,7 @@ public struct PickerState: Sendable, Equatable {
     /// (`PickerReason.handoffFailed`) the failed targets are left out of the rows and named in the alert.
     public init(_ pending: PendingLink, config: Config, discovery: DiscoveryReport, appNames: [String: String]) {
         self.pending = pending
+        self.config = config
         var failed: [String] = []
         if case .handoffFailed(let ids) = pending.reason { failed = ids }
         let names = Dictionary(appNames.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
@@ -47,8 +51,13 @@ public struct PickerState: Sendable, Equatable {
         func add(_ id: String) {
             if !ids.contains(id), !failed.contains(id), config.target(id) != nil { ids.append(id) }
         }
-        for index in pending.evaluation?.matches ?? [] {
-            if case .target(let id) = config.rules[index].open { add(id) }
+        // The evaluation may come from a config that was reloaded since: a rule counts only if it is still
+        // at its index under the same name.
+        if let evaluation = pending.evaluation {
+            for index in evaluation.matches where config.rules.indices.contains(index)
+                && config.rules[index].name == evaluation.reports[index].name {
+                if case .target(let id) = config.rules[index].open { add(id) }
+            }
         }
         add(config.fallback)
         let suggested = ids.count

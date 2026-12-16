@@ -46,7 +46,15 @@ struct SystemLauncher: Launcher {
             if NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty {
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.arguments = arguments
-                return await describe { try await NSWorkspace.shared.openApplication(at: app, configuration: configuration) }
+                let asked = Date()
+                do {
+                    let running = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+                    // Started by someone else in the meantime: LaunchServices then ignores the arguments
+                    // (plan 1, Task 1), so the link goes the running-browser way.
+                    guard let launched = running.launchDate, launched < asked else { return .success }
+                } catch let error as NSError {
+                    return .failure("\(error.domain) \(error.code)")
+                }
             }
             guard let executable = Bundle(url: app)?.executableURL else { return .failure("no executable in \(app.lastPathComponent)") }
             return await Spawn.run(executable.path, arguments, timeout: Self.spawnTimeout)

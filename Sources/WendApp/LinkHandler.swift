@@ -27,7 +27,7 @@ final class LinkHandler: NSObject {
         picker.makeState = { [unowned self] link in
             PickerState(link, config: config, discovery: discovery, appNames: names(config))
         }
-        picker.onChoose = { [unowned self] link, action in chosen(link, action) }
+        picker.onChoose = { [unowned self] link, action, config in chosen(link, action, config) }
     }
 
     /// Installed in `applicationWillFinishLaunching`, so the cold-launch event is not missed (SPEC §3.1).
@@ -91,7 +91,10 @@ final class LinkHandler: NSObject {
     /// `origin` is what the picker shows if every handoff fails.
     private func deliver(_ link: Link, to target: String, _ config: Config, _ origin: PendingLink) {
         let before = previous
-        let environment = environment
+        // Fresh discovery (about 10 ms): a profile deleted since launch must fail before launch, not be
+        // recreated empty by Chromium (SPEC §5.2).
+        discovery = Discovery.run(.user, WorkspaceLookup())
+        let environment = RoutingEnvironment(config: config, discovery: discovery)
         previous = Task {
             await before?.value
             let delivery = await runner.deliver(link, to: target, config, environment)
@@ -109,15 +112,15 @@ final class LinkHandler: NSObject {
 
     /// A config target by its display name; a browser picked from discovery by its app name.
     private func name(of id: String, _ config: Config) -> String {
-        if case .browser(let bundleID, nil)? = config.target(id)?.kind, bundleID == id {
-            return discovery.browsers.first { $0.bundleID == id }?.name ?? id
+        if id.hasPrefix("picked "), case .browser(let bundleID, nil)? = config.target(id)?.kind {
+            return discovery.browsers.first { $0.bundleID == bundleID }?.name ?? bundleID
         }
         return Target.displayName(id)
     }
 
-    private func chosen(_ pending: PendingLink, _ action: PickerRow.Action) {
+    /// `config` is the one the picker rows were built from.
+    private func chosen(_ pending: PendingLink, _ action: PickerRow.Action, _ config: Config) {
         guard let link = pending.link else { return }
-        var config = config
         switch action {
         case .copy:
             return
@@ -126,8 +129,8 @@ final class LinkHandler: NSObject {
             deliver(link, to: id, config, pending)
         case .browser(let bundleID):
             log.info("\(link.redacted, privacy: .public) → \(bundleID, privacy: .public) (picker)")
-            config.targets.append(Target(id: bundleID, kind: .browser(bundleID: bundleID, profile: nil)))
-            deliver(link, to: bundleID, config, pending)
+            let (withBrowser, id) = config.addingPickedBrowser(bundleID)
+            deliver(link, to: id, withBrowser, pending)
         }
     }
 
