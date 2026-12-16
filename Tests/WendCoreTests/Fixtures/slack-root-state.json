@@ -1,0 +1,10 @@
+{
+  "appTeams": { "selectedTeamId": "T0ACME0001" },
+  "settings": { "launchOnStartup": true },
+  "workspaces": {
+    "T0ACME0001": { "domain": "acme", "id": "T0ACME0001", "name": "Acme", "url": "https://acme.slack.com/", "icon": {} },
+    "T0NORTHWND": { "domain": "northwind-team", "id": "T0NORTHWND", "name": "Northwind", "order": 2 },
+    "T0BROKEN01": { "name": "No domain" },
+    "E0ENTERPR1": { "domain": "acme-grid", "id": "E0ENTERPR1", "name": "Grid" }
+  }
+}

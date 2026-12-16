@@ -191,10 +191,10 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 6 — Discovery
 
-- [ ] Chromium `Local State` and Slack `root-state.json` parsers (SPEC
+- [x] Chromium `Local State` and Slack `root-state.json` parsers (SPEC
   §1.5 fields only); browser list with §6.1 filtering over an injected
   lookup.
-- [ ] Tests: review focus 5 with fixtures.
+- [x] Tests: review focus 5 with fixtures.
 
 ### Task 7 — Rewrites
 

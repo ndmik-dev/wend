@@ -1,0 +1,15 @@
+{
+  "browser": { "enabled_labs_experiments": [], "last_redo_version": "150" },
+  "profile": {
+    "info_cache": {
+      "Profile 3": { "name": "Northwind", "profile_highlight_color": -16777216, "gaia_name": "Kate Example", "user_name": "kate@northwind.example", "avatar_icon": "chrome://theme/IDR_PROFILE_AVATAR_26" },
+      "Default": { "name": "Kate", "profile_highlight_color": -12285185, "is_using_default_name": false },
+      "Profile 2": { "name": "Acme", "user_name": "kate@acme.example", "hosted_domain": "acme.example" },
+      "Profile 10": { "profile_highlight_color": 4280391411 },
+      "Profile 4": { "name": "", "managed_user_id": "" }
+    },
+    "last_used": "Profile 2",
+    "profiles_order": ["Default", "Profile 2", "Profile 3", "Profile 10", "Profile 4"]
+  },
+  "os_crypt": { "encrypted_key": "bm90LWEtcmVhbC1rZXk=" }
+}
