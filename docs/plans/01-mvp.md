@@ -249,11 +249,17 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 14 — Picker
 
-- [ ] SPEC §7.1 in the approved direction: ordering, keys, `⌘R` rule
+- [x] SPEC §7.1 in the approved direction: ordering, keys, `⌘R` rule
   snippet, queue, cancel and "Reopen last link".
-- [ ] Opaque background under the material and height that fits the
+- [x] Opaque background under the material and height that fits the
   content (Wane popover lessons).
-- [ ] Tests on the picker state model: ordering, filtering, queue,
+  Done as an opaque `windowBackgroundColor` fill with no material: under
+  an opaque fill a material shows nothing. Checked in the installed app
+  (window captures, keys sent through System Events): ordering, filter,
+  `⌘R`, `⌘C`, `Esc`, the queue with "+1 more", the failed-handoff and
+  invalid-link states, and the height following the rows with the top edge
+  kept.
+- [x] Tests on the picker state model: ordering, filtering, queue,
   cancel.
 
 ### Task 15 — Menu bar

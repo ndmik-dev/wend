@@ -12,12 +12,20 @@ final class LinkHandler: NSObject {
     private let processes = SystemProcessTable()
     private var tracker = ActiveAppTracker()
     private var environment = RoutingEnvironment(slackTeams: [:], profiles: [:])
+    private var discovery = DiscoveryReport()
+    let picker = PickerController()
+    private var appNames: [String: String] = [:]
     private let runner = HandoffRunner(launcher: SystemLauncher())
     /// The handoff of the previous link; each one waits for it, so links open in arrival order.
     private var previous: Task<Void, Never>?
 
     init(store: ConfigStore) {
         self.store = store
+        super.init()
+        picker.makeState = { [unowned self] link in
+            PickerState(link, config: config, discovery: discovery, appNames: names(config))
+        }
+        picker.onChoose = { [unowned self] link, action in chosen(link, action) }
     }
 
     /// Installed in `applicationWillFinishLaunching`, so the cold-launch event is not missed (SPEC §3.1).
@@ -31,7 +39,20 @@ final class LinkHandler: NSObject {
     }
 
     func refresh(_ discovery: DiscoveryReport) {
+        self.discovery = discovery
         environment = RoutingEnvironment(config: config, discovery: discovery)
+    }
+
+    /// Display names of the target apps, for the picker rows.
+    private func names(_ config: Config) -> [String: String] {
+        for target in config.targets where appNames[target.bundleID] == nil {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: target.bundleID) else { continue }
+            let bundle = Bundle(url: url)
+            appNames[target.bundleID] = bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                ?? bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String
+                ?? url.deletingPathExtension().lastPathComponent
+        }
+        return appNames
     }
 
     private var config: Config {
@@ -51,12 +72,21 @@ final class LinkHandler: NSObject {
         let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue ?? ""
         let received = ReceivedEvent(text: text, senderPID: pid, flags: flags)
         let config = config
-        let route = decide(received, processes, lastActiveApp: tracker.lastActive, config, environment)
+        let context = received.context(processes, lastActiveApp: tracker.lastActive)
+        let route = decide(text, context, config, environment)
         log.info("\(route.logLine, privacy: .public)")
-        if case .handoff(let link, let target, _) = route { deliver(link, to: target, config) }
+        picker.linkArrived()
+        switch route {
+        case .drop: break
+        case .ask(let pending): picker.add(pending)
+        case .handoff(let link, let target, let evaluation):
+            deliver(link, to: target, config, PendingLink(text: link.text, link: link, evaluation: evaluation,
+                                                          context: context, reason: .unmatched))
+        }
     }
 
-    private func deliver(_ link: Link, to target: String, _ config: Config) {
+    /// `origin` is what the picker shows if every handoff fails.
+    private func deliver(_ link: Link, to target: String, _ config: Config, _ origin: PendingLink) {
         let before = previous
         let environment = environment
         previous = Task {
@@ -64,7 +94,28 @@ final class LinkHandler: NSObject {
             let delivery = await runner.deliver(link, to: target, config, environment)
             for line in delivery.logLines(link) { log.info("\(line, privacy: .public)") }
             if let notice = delivery.notice { notify(notice) }
-            if delivery.result == .needsPicker { log.error("\(link.redacted, privacy: .public) → picker (handoff failed)") }
+            if delivery.result == .needsPicker {
+                log.error("\(link.redacted, privacy: .public) → picker (handoff failed)")
+                var failed = origin
+                failed.reason = .handoffFailed(delivery.steps.filter { $0.failure != nil }.map(\.target))
+                picker.add(failed)
+            }
+        }
+    }
+
+    private func chosen(_ pending: PendingLink, _ action: PickerRow.Action) {
+        guard let link = pending.link else { return }
+        var config = config
+        switch action {
+        case .copy:
+            return
+        case .target(let id):
+            log.info("\(link.redacted, privacy: .public) → \(id, privacy: .public) (picker)")
+            deliver(link, to: id, config, pending)
+        case .browser(let bundleID):
+            log.info("\(link.redacted, privacy: .public) → \(bundleID, privacy: .public) (picker)")
+            config.targets.append(Target(id: bundleID, kind: .browser(bundleID: bundleID, profile: nil)))
+            deliver(link, to: bundleID, config, pending)
         }
     }
 

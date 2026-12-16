@@ -1,0 +1,211 @@
+import Foundation
+
+/// One line of the picker (SPEC §7.1).
+public struct PickerRow: Sendable, Equatable {
+    public enum Action: Sendable, Hashable {
+        case target(String)
+        /// A discovered browser that no plain browser target covers.
+        case browser(String)
+        case copy
+    }
+
+    public var action: Action
+    public var name: String
+    /// `Chrome · Profile 2`, `fallback`, the app's name, or nothing.
+    public var detail: String?
+    public var bundleID: String?
+    /// The profile's `profile_highlight_color` (ARGB).
+    public var color: Int?
+    /// The last of the suggested rows (matches, then the fallback); a separator follows it.
+    public var endsGroup = false
+}
+
+/// What the picker shows and how keys move through it. The view only draws this.
+public struct PickerState: Sendable, Equatable {
+    public static let maxVisible = 9
+
+    public let pending: PendingLink
+    public let rows: [PickerRow]
+    public let alert: String?
+    public private(set) var filter = ""
+    public private(set) var selection = 0
+
+    /// `appNames`: bundle id → the app's display name, for target details. After a failed handoff
+    /// (`PickerReason.handoffFailed`) the failed targets are left out of the rows and named in the alert.
+    public init(_ pending: PendingLink, config: Config, discovery: DiscoveryReport, appNames: [String: String]) {
+        self.pending = pending
+        var failed: [String] = []
+        if case .handoffFailed(let ids) = pending.reason { failed = ids }
+        let names = Dictionary(appNames.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
+        if case .invalid(let reason) = pending.reason {
+            rows = [PickerRow(action: .copy, name: "Copy link")]
+            alert = "This link \(Self.sentence(reason)), so Wend will not hand it to an app."
+            return
+        }
+
+        var ids: [String] = []
+        func add(_ id: String) {
+            if !ids.contains(id), !failed.contains(id), config.target(id) != nil { ids.append(id) }
+        }
+        for index in pending.evaluation?.matches ?? [] {
+            if case .target(let id) = config.rules[index].open { add(id) }
+        }
+        add(config.fallback)
+        let suggested = ids.count
+        for target in config.targets { add(target.id) }
+
+        var built = ids.enumerated().map { index, id in
+            Self.row(config.target(id)!, isFallback: id == config.fallback && index < suggested,
+                     endsGroup: index == suggested - 1, discovery, names)
+        }
+        let plain = Set(config.targets.compactMap { target -> String? in
+            if case .browser(let bundleID, nil) = target.kind { return bundleID.lowercased() }
+            return nil
+        })
+        for browser in discovery.browsers where !plain.contains(browser.bundleID.lowercased()) {
+            built.append(PickerRow(action: .browser(browser.bundleID), name: browser.name, bundleID: browser.bundleID))
+        }
+
+        if failed.isEmpty {
+            rows = built
+            alert = nil
+        } else {
+            rows = [PickerRow(action: .copy, name: "Copy link")] + built
+            alert = "\(Self.list(failed.map(Self.displayName))) did not open it. Pick another or copy it."
+        }
+    }
+
+    // MARK: Header
+
+    /// The host, or the text as received when it did not pass validation.
+    public var host: String { pending.link?.host ?? pending.text }
+    public var path: String? { pending.link?.path }
+    public var sourceBundleID: String? { pending.context.source?.bundleID }
+
+    // MARK: Rows and keys
+
+    /// "Copy link" stays first whatever the filter; the other rows filter by name and detail.
+    public var visible: [PickerRow] {
+        let needle = filter.lowercased()
+        let copy = rows.filter { $0.action == .copy }
+        let matching = rows.filter { row in
+            row.action != .copy && (needle.isEmpty || row.name.lowercased().contains(needle)
+                || (row.detail?.lowercased().contains(needle) ?? false))
+        }
+        return copy + matching.prefix(Self.maxVisible)
+    }
+
+    public var selected: PickerRow? {
+        let rows = visible
+        return rows.indices.contains(selection) ? rows[selection] : nil
+    }
+
+    /// `1–9` count the rows that hand off; "Copy link" has `⌘C` instead.
+    public func row(forKey key: Int) -> PickerRow? {
+        let numbered = visible.filter { $0.action != .copy }
+        return key >= 1 && key <= numbered.count ? numbered[key - 1] : nil
+    }
+
+    public mutating func type(_ text: String) {
+        filter += text
+        selection = 0
+    }
+
+    public mutating func deleteBackward() {
+        guard !filter.isEmpty else { return }
+        filter.removeLast()
+        selection = 0
+    }
+
+    public mutating func moveSelection(_ delta: Int) {
+        selection = max(0, min(visible.count - 1, selection + delta))
+    }
+
+    /// `⌘R`: a JSON5 rule for this host and the row, ready to paste into `rules` (and `targets`).
+    public func ruleSnippet(for row: PickerRow) -> String? {
+        guard let host = pending.link?.host else { return nil }
+        let quote = StarterConfig.quote
+        switch row.action {
+        case .copy:
+            return nil
+        case .target(let id):
+            return "{ name: \(quote(host)), host: \(quote(host)), open: \(quote(id)) },"
+        case .browser(let bundleID):
+            let id = StarterConfig.slug(row.name, or: "browser")
+            return """
+                // targets: { id: \(quote(id)), browser: \(quote(bundleID)) },
+                { name: \(quote(host)), host: \(quote(host)), open: \(quote(id)) },
+                """
+        }
+    }
+
+    // MARK: Text
+
+    static func displayName(_ id: String) -> String {
+        id.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
+    private static func row(_ target: Target, isFallback: Bool, endsGroup: Bool,
+                            _ discovery: DiscoveryReport, _ names: [String: String]) -> PickerRow {
+        let appName = names[target.bundleID.lowercased()]
+            ?? discovery.browsers.first { $0.bundleID.caseInsensitiveCompare(target.bundleID) == .orderedSame }?.name
+            ?? target.bundleID
+        var detail = appName
+        var color: Int?
+        if case .browser(let bundleID, let profile?) = target.kind {
+            detail = "\(appName) · \(profile)"
+            color = discovery.browsers
+                .first { $0.bundleID.caseInsensitiveCompare(bundleID) == .orderedSame }?
+                .profiles?.first { $0.directory == profile }?.color
+        }
+        return PickerRow(action: .target(target.id), name: displayName(target.id), detail: isFallback ? "fallback" : detail,
+                         bundleID: target.bundleID, color: color, endsGroup: endsGroup)
+    }
+
+    private static func list(_ items: [String]) -> String {
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + " and " + items.last!
+    }
+
+    private static func sentence(_ reason: LinkRejection) -> String {
+        switch reason {
+        case .tooLong: "is longer than 32 KB"
+        case .whitespace: "has a space or a control character in it"
+        case .backslash: "has a backslash in it"
+        case .unparsable: "is not a valid URL"
+        case .notHTTP: "is not http or https"
+        case .noHost: "has no host"
+        case .badHost: "has an invalid host"
+        }
+    }
+}
+
+/// "Reopen last link": the cancelled link, in memory only, until the next link arrives or 10 minutes pass
+/// (SPEC §7.1).
+public struct ReopenSlot: Sendable {
+    public static let lifetime: TimeInterval = 600
+
+    private var kept: (link: PendingLink, at: Date)?
+
+    public init() {}
+
+    public mutating func keep(_ link: PendingLink, at now: Date) {
+        kept = (link, now)
+    }
+
+    public mutating func linkArrived() {
+        kept = nil
+    }
+
+    public func link(at now: Date) -> PendingLink? {
+        guard let kept, now.timeIntervalSince(kept.at) < Self.lifetime else { return nil }
+        return kept.link
+    }
+
+    public mutating func take(at now: Date) -> PendingLink? {
+        defer { kept = nil }
+        return link(at: now)
+    }
+}

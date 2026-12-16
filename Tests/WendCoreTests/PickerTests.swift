@@ -1,0 +1,227 @@
+import Foundation
+import Testing
+@testable import WendCore
+
+private let chrome = "com.google.Chrome"
+private let helium = "net.imput.helium"
+private let slackApp = "com.tinyspeck.slackmacgap"
+
+private let config = Config(
+    fallback: "helium",
+    targets: [
+        Target(id: "acme", kind: .browser(bundleID: chrome, profile: "Profile 2")),
+        Target(id: "helium", kind: .browser(bundleID: helium, profile: nil)),
+        Target(id: "northwind", kind: .browser(bundleID: chrome, profile: "Profile 3")),
+        Target(id: "northwind-grid", kind: .browser(bundleID: helium, profile: "Profile 2")),
+        Target(id: "kate", kind: .browser(bundleID: chrome, profile: "Default")),
+        Target(id: "slack", kind: .app(bundleID: slackApp, rewrite: .slack), elseTarget: "acme"),
+    ],
+    rules: [
+        Rule(name: "Acme", host: ["*.acme.io"], open: .target("acme")),
+        Rule(name: "Ask on Acme", host: ["*.acme.io"], open: .ask),
+        Rule(name: "Kate", host: ["*.acme.io"], from: ["com.apple.iCal"], sourceConfidence: .any, open: .target("kate")),
+        Rule(name: "Acme again", host: ["*.acme.io"], open: .target("acme")),
+    ])
+
+private let discovery = DiscoveryReport(
+    browsers: [
+        InstalledBrowser(bundleID: chrome, name: "Google Chrome", profiles: [
+            BrowserProfile(directory: "Default", name: "Kate", color: 0xFF1A73E8),
+            BrowserProfile(directory: "Profile 2", name: "Acme", color: 0xFFD93025),
+            BrowserProfile(directory: "Profile 3", name: "Northwind", color: nil),
+        ]),
+        InstalledBrowser(bundleID: helium, name: "Helium", profiles: [BrowserProfile(directory: "Profile 2", name: "Grid", color: 0xFF188038)]),
+        InstalledBrowser(bundleID: "com.apple.Safari", name: "Safari", profiles: nil),
+        InstalledBrowser(bundleID: "org.mozilla.firefox", name: "Firefox", profiles: nil),
+    ],
+    slackWorkspaces: [], problems: [])
+
+private let names = [slackApp: "Slack", chrome: "Chrome", helium: "Helium"]
+
+private func pending(_ text: String, source: Source? = Source(bundleID: "com.apple.iCal", confidence: .high),
+                     option: Bool = false) -> PendingLink {
+    let context = LinkContext(source: source, option: option)
+    guard case .ask(let pending) = decide(text, context, config, RoutingEnvironment(slackTeams: [:], profiles: [:])) else {
+        fatalError("expected the picker for \(text)")
+    }
+    return pending
+}
+
+private func picker(_ link: PendingLink, failed: [String] = []) -> PickerState {
+    var link = link
+    if !failed.isEmpty { link.reason = .handoffFailed(failed) }
+    return PickerState(link, config: config, discovery: discovery, appNames: names)
+}
+
+private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.action) }
+
+@Suite struct PickerOrderTests {
+    @Test func matchesThenFallbackThenTheRestThenDiscoveredBrowsers() {
+        let state = picker(pending("https://jira.acme.io/browse/AC-142", option: true))
+        #expect(actions(state.rows) == [
+            .target("acme"), .target("kate"), .target("helium"),
+            .target("northwind"), .target("northwind-grid"), .target("slack"),
+            .browser(chrome), .browser("com.apple.Safari"), .browser("org.mozilla.firefox"),
+        ])
+        #expect(state.rows.map(\.endsGroup) == [false, false, true, false, false, false, false, false, false])
+    }
+
+    @Test func noMatchStartsWithTheFallback() {
+        let state = picker(pending("https://northwind.io/a"))
+        #expect(state.rows.first?.action == .target("helium"))
+        #expect(state.rows.first?.endsGroup == true)
+    }
+
+    @Test func namesDetailsAndColours() {
+        let rows = picker(pending("https://jira.acme.io/x", option: true)).rows
+        let byAction = Dictionary(uniqueKeysWithValues: rows.map { ($0.action, $0) })
+        #expect(byAction[.target("acme")]?.name == "Acme")
+        #expect(byAction[.target("acme")]?.detail == "Chrome · Profile 2")
+        #expect(byAction[.target("acme")]?.color == 0xFFD93025)
+        #expect(byAction[.target("helium")]?.detail == "fallback")
+        #expect(byAction[.target("northwind-grid")]?.name == "Northwind Grid")
+        #expect(byAction[.target("northwind-grid")]?.detail == "Helium · Profile 2")
+        #expect(byAction[.target("northwind")]?.color == nil)
+        #expect(byAction[.target("slack")]?.detail == "Slack")
+        #expect(byAction[.target("slack")]?.bundleID == slackApp)
+        #expect(byAction[.browser("org.mozilla.firefox")]?.name == "Firefox")
+        #expect(byAction[.browser("org.mozilla.firefox")]?.detail == nil)
+    }
+
+    @Test func headerShowsHostPathAndSource() {
+        let state = picker(pending("https://jira.acme.io/browse/AC-142?focus=1#c", option: true))
+        #expect(state.host == "jira.acme.io")
+        #expect(state.path == "/browse/AC-142")
+        #expect(state.sourceBundleID == "com.apple.iCal")
+        #expect(state.alert == nil)
+    }
+}
+
+@Suite struct PickerKeyTests {
+    @Test func atMostNineVisible() {
+        var many = config
+        for index in 0..<12 { many.targets.append(Target(id: "extra-\(index)", kind: .browser(bundleID: "com.example.b\(index)", profile: nil))) }
+        let state = PickerState(pending("https://northwind.io/a"), config: many, discovery: discovery, appNames: names)
+        #expect(state.visible.count == 9)
+        #expect(state.row(forKey: 9) != nil)
+        #expect(state.row(forKey: 10) == nil)
+        #expect(state.row(forKey: 0) == nil)
+    }
+
+    @Test func typingFiltersAndRenumbers() {
+        var state = picker(pending("https://jira.acme.io/x", option: true))
+        state.moveSelection(2)
+        state.type("nor")
+        #expect(actions(state.visible) == [.target("northwind"), .target("northwind-grid")])
+        #expect(state.selection == 0)
+        #expect(state.row(forKey: 1)?.action == .target("northwind"))
+        #expect(state.row(forKey: 2)?.action == .target("northwind-grid"))
+        state.type("thwind G")
+        #expect(actions(state.visible) == [.target("northwind-grid")])
+        state.deleteBackward()
+        state.deleteBackward()
+        #expect(state.filter == "northwind")
+        #expect(state.visible.count == 2)
+    }
+
+    @Test func filterMatchesTheDetailCaseInsensitively() {
+        var state = picker(pending("https://jira.acme.io/x", option: true))
+        state.type("PROFILE 2")
+        #expect(actions(state.visible) == [.target("acme"), .target("northwind-grid")])
+    }
+
+    @Test func noMatchLeavesNothingSelected() {
+        var state = picker(pending("https://jira.acme.io/x", option: true))
+        state.type("zzz")
+        #expect(state.visible.isEmpty)
+        #expect(state.selected == nil)
+        #expect(state.row(forKey: 1) == nil)
+    }
+
+    @Test func selectionClamps() {
+        var state = picker(pending("https://northwind.io/a"))
+        state.moveSelection(-1)
+        #expect(state.selection == 0)
+        state.moveSelection(100)
+        #expect(state.selection == state.visible.count - 1)
+        #expect(state.selected == state.visible.last)
+    }
+}
+
+@Suite struct PickerStateTests {
+    @Test func invalidLinkOffersCopyOnly() {
+        let link = pending("https://acme.io/q?a b")
+        var state = picker(link)
+        #expect(actions(state.rows) == [.copy])
+        #expect(state.alert == "This link has a space or a control character in it, so Wend will not hand it to an app.")
+        #expect(state.host == "https://acme.io/q?a b")
+        #expect(state.path == nil)
+        #expect(state.row(forKey: 1) == nil)
+        #expect(state.selected?.action == .copy)
+        state.type("x")
+        #expect(actions(state.visible) == [.copy])
+    }
+
+    @Test func failedHandoffPutsCopyFirstAndDropsTheFailedTargets() {
+        let state = picker(pending("https://jira.acme.io/x", option: true), failed: ["slack", "helium"])
+        #expect(state.alert == "Slack and Helium did not open it. Pick another or copy it.")
+        #expect(state.rows.first?.action == .copy)
+        #expect(!state.rows.contains { $0.action == .target("slack") || $0.action == .target("helium") })
+        #expect(state.row(forKey: 1)?.action == .target("acme"))
+        #expect(state.selected?.action == .copy)
+    }
+
+    @Test func failedListReadsNaturally() {
+        let link = pending("https://jira.acme.io/x", option: true)
+        #expect(picker(link, failed: ["acme"]).alert == "Acme did not open it. Pick another or copy it.")
+        #expect(picker(link, failed: ["acme", "kate", "helium"]).alert == "Acme, Kate and Helium did not open it. Pick another or copy it.")
+    }
+
+    @Test func ruleSnippetForATarget() {
+        let state = picker(pending("https://jira.acme.io/x", option: true))
+        #expect(state.ruleSnippet(for: state.rows[0]) == "{ name: \"jira.acme.io\", host: \"jira.acme.io\", open: \"acme\" },")
+    }
+
+    @Test func ruleSnippetForADiscoveredBrowserAddsTheTarget() {
+        let state = picker(pending("https://jira.acme.io/x", option: true))
+        let firefox = state.rows.first { $0.action == .browser("org.mozilla.firefox") }!
+        #expect(state.ruleSnippet(for: firefox) == """
+            // targets: { id: "firefox", browser: "org.mozilla.firefox" },
+            { name: "jira.acme.io", host: "jira.acme.io", open: "firefox" },
+            """)
+    }
+
+    @Test func noSnippetWithoutALink() {
+        let state = picker(pending("https://acme.io/q?a b"))
+        #expect(state.ruleSnippet(for: state.rows[0]) == nil)
+    }
+}
+
+@Suite struct ReopenSlotTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    @Test func keptForTenMinutes() {
+        var slot = ReopenSlot()
+        let link = pending("https://northwind.io/a")
+        slot.keep(link, at: start)
+        #expect(slot.link(at: start.addingTimeInterval(599)) == link)
+        #expect(slot.link(at: start.addingTimeInterval(600)) == nil)
+    }
+
+    @Test func nextLinkReplacesIt() {
+        var slot = ReopenSlot()
+        slot.keep(pending("https://northwind.io/a"), at: start)
+        slot.linkArrived()
+        #expect(slot.link(at: start) == nil)
+    }
+
+    @Test func takingEmptiesIt() {
+        var slot = ReopenSlot()
+        let link = pending("https://northwind.io/a")
+        slot.keep(link, at: start)
+        #expect(slot.take(at: start.addingTimeInterval(10)) == link)
+        #expect(slot.link(at: start.addingTimeInterval(10)) == nil)
+        slot.keep(link, at: start)
+        #expect(slot.take(at: start.addingTimeInterval(601)) == nil)
+    }
+}

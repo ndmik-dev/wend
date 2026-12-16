@@ -287,8 +287,7 @@ mockup (plan 1, Task 10) before they are built.
 Direction A · List, approved in `mockups/wend.html` (plan 1, Task 10).
 Non-activating `NSPanel` near the pointer (Backtern's switcher pattern:
 borderless, `canBecomeKey`, floating, follows the active Space, opaque
-background under the material), one column about 330 pt wide, height that
-fits the content.
+background), one column 330 pt wide, height that fits the content.
 
 - Header: host in 15 pt; under it one grey line with the source app's icon
   and name, then ` · ` and the path; "+N more" in plain grey at the right

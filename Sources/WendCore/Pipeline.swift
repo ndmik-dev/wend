@@ -32,8 +32,8 @@ public enum PickerReason: Sendable, Equatable {
     case option
     /// An http(s) link that failed §3.1: shown with Copy only, never handed off.
     case invalid(LinkRejection)
-    /// Every handoff of the chain failed (SPEC §1.1).
-    case handoffFailed
+    /// Every handoff of the chain failed (SPEC §1.1): these target ids, in the order tried.
+    case handoffFailed([String])
 }
 
 /// A link waiting for the owner's choice.

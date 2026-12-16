@@ -40,9 +40,9 @@ public func senderPID(attribute: Int32?, auditToken: Data?) -> Int32? {
     return pid > 0 ? pid : nil
 }
 
-/// SPEC §2 from the event on: source, modifiers, then the same decision `wend test` makes.
-public func decide(_ event: ReceivedEvent, _ processes: any ProcessTable, lastActiveApp: String?,
-                   _ config: Config, _ environment: RoutingEnvironment) -> Route {
-    let source = resolveSource(senderPID: event.senderPID, processes, lastActiveApp: lastActiveApp)
-    return decide(event.text, LinkContext(flags: event.flags, source: source), config, environment)
+extension ReceivedEvent {
+    /// SPEC §3.2–3.3: the source app and the modifiers this event carries.
+    public func context(_ processes: any ProcessTable, lastActiveApp: String?) -> LinkContext {
+        LinkContext(flags: flags, source: resolveSource(senderPID: senderPID, processes, lastActiveApp: lastActiveApp))
+    }
 }

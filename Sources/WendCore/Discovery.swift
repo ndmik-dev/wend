@@ -68,6 +68,12 @@ public struct DiscoveryReport: Sendable, Equatable {
     public var slackWorkspaces: [SlackWorkspace]
     /// Why a source could not be used; `wend doctor` shows these (SPEC §6.1).
     public var problems: [String]
+
+    public init(browsers: [InstalledBrowser] = [], slackWorkspaces: [SlackWorkspace] = [], problems: [String] = []) {
+        self.browsers = browsers
+        self.slackWorkspaces = slackWorkspaces
+        self.problems = problems
+    }
 }
 
 public enum Discovery {

@@ -29,6 +29,11 @@ private let config = Config(
 
 private let environment = RoutingEnvironment(slackTeams: [:], profiles: [:])
 
+private func decide(_ event: ReceivedEvent, _ processes: any ProcessTable, lastActiveApp: String?,
+                    _ config: Config, _ environment: RoutingEnvironment) -> Route {
+    WendCore.decide(event.text, event.context(processes, lastActiveApp: lastActiveApp), config, environment)
+}
+
 private func auditToken(pid: UInt32) -> Data {
     var words: [UInt32] = [501, 501, 20, 501, 20, pid, 100_123, 7]
     return Data(bytes: &words, count: words.count * 4)
