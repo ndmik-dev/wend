@@ -213,9 +213,9 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 9 — CLI
 
-- [ ] `wend test`, `explain`, `validate`, `profiles`, `doctor`, `init`,
+- [x] `wend test`, `explain`, `validate`, `profiles`, `doctor`, `init`,
   `--json`, `--config` (SPEC §8).
-- [ ] Tests: golden output of `test` and `explain` on the SPEC example.
+- [x] Tests: golden output of `test` and `explain` on the SPEC example.
 
 > **Codex review gate 1** — Tasks 2–9.
 
