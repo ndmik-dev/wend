@@ -44,6 +44,6 @@ should open it, and opens it there.
 ## Owner
 
 Personal tool on one Mac first (Apple Silicon, macOS 27, target macOS 14+),
-published on GitHub and through a Homebrew tap (`ndmik/tap/wend`) once it is
+published on GitHub and through a Homebrew tap (`ndmik-dev/tap/wend`) once it is
 stable. English interface. Nothing may depend on the owner's name, accounts
 or clients: examples use made-up names.
