@@ -11,5 +11,5 @@
     "last_used": "Profile 2",
     "profiles_order": ["Default", "Profile 2", "Profile 3", "Profile 10", "Profile 4"]
   },
-  "os_crypt": { "encrypted_key": "bm90LWEtcmVhbC1rZXk=" }
+  "os_crypt": { "encrypted_key": "unused" }
 }

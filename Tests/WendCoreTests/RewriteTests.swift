@@ -21,8 +21,8 @@ private func telegram(_ text: String) -> String? {
         ("https://acme.slack.com/archives/D0KATE00001/p1797418222245249?thread_ts=1797417842.424219&cid=D0KATE00001",
          "slack://channel?team=T0ACME0001&id=D0KATE00001&message=1797418222.245249&thread_ts=1797417842.424219"),
         ("https://ACME.slack.com/archives/C0ACME00001?foo=bar", "slack://channel?team=T0ACME0001&id=C0ACME00001"),
-        ("https://app.slack.com/client/T0OTHER001/C0OTHER0001", "slack://channel?team=T0OTHER001&id=C0OTHER0001"),
-        ("https://app.slack.com/client/T0OTHER001/C0OTHER0001/", "slack://channel?team=T0OTHER001&id=C0OTHER0001"),
+        ("https://app.slack.com/client/T0ACME0001/C0OTHER0001", "slack://channel?team=T0ACME0001&id=C0OTHER0001"),
+        ("https://app.slack.com/client/T0ACME0001/C0OTHER0001/", "slack://channel?team=T0ACME0001&id=C0OTHER0001"),
     ])
     func rewrites(text: String, expected: String) {
         #expect(slack(text) == expected)
@@ -43,6 +43,7 @@ private func telegram(_ text: String) -> String? {
         "https://a.acme.slack.com/archives/C0ACME00001",
         "https://acme.slack.com.evil.io/archives/C0ACME00001",
         "https://acmeslack.com/archives/C0ACME00001",
+        "https://app.slack.com/client/T0OTHER001/C0OTHER0001",
         "https://app.slack.com/client/T0OTHER001",
         "https://app.slack.com/client/X0OTHER001/C0OTHER0001",
         "https://app.slack.com/client/T0OTHER001/C0OTHER0001/thread/C0OTHER0001-1796023230.542609",

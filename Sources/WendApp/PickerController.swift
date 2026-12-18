@@ -18,7 +18,7 @@ private final class PickerPanel: NSPanel {
 
 /// Shows queued links one at a time near the pointer (SPEC §7.1). Cancel keeps the link for "Reopen last link".
 @MainActor
-final class PickerController: NSObject, NSWindowDelegate {
+final class PickerController: NSObject {
     /// The owner picked a target or a discovered browser for this link.
     var onChoose: ((PendingLink, PickerRow.Action, Config) -> Void)?
     /// Builds the state for a link with the current config and discovery.
@@ -39,7 +39,6 @@ final class PickerController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.delegate = self
         panel.onKey = { [weak self] event in self?.key(event) ?? false }
         return panel
     }()
@@ -72,6 +71,7 @@ final class PickerController: NSObject, NSWindowDelegate {
         panel.contentView = hosting
         render()
         placeNearPointer()
+        monitorOutsideClicks()
         panel.makeKeyAndOrderFront(nil)
         log.info("shown: \(link.link?.host ?? "invalid link", privacy: .public)")
     }
@@ -99,6 +99,8 @@ final class PickerController: NSObject, NSWindowDelegate {
 
     /// Closes the shown link and moves to the next one in the queue.
     private func close() {
+        for monitor in clickMonitors { NSEvent.removeMonitor(monitor) }
+        clickMonitors.removeAll()
         state = nil
         panel.orderOut(nil)
         if let next = queue.next() { show(next) }
@@ -162,12 +164,17 @@ final class PickerController: NSObject, NSWindowDelegate {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    // MARK: NSWindowDelegate
+    // Another app can take focus during a handoff. Only a deliberate outside click dismisses the picker.
+    private var clickMonitors: [Any] = []
 
-    /// Losing focus cancels, like `Esc` (SPEC §7.1).
-    func windowDidResignKey(_ notification: Notification) {
-        guard state != nil else { return }
-        log.info("focus lost: cancelled")
-        cancel()
+    private func monitorOutsideClicks() {
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            if event.window !== self?.panel { self?.cancel() }
+            return event
+        }) { clickMonitors.append(local) }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.cancel()
+        }) { clickMonitors.append(global) }
     }
 }

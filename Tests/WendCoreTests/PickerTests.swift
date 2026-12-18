@@ -171,6 +171,13 @@ private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.act
         #expect(state.selected?.action == .copy)
     }
 
+    @Test func failedDiscoveredBrowserIsNamedAndRemoved() {
+        let id = config.addingPickedBrowser("org.mozilla.firefox").id
+        let state = picker(pending("https://example.com", option: true), failed: [id, "helium"])
+        #expect(state.alert == "Firefox and Helium did not open it. Pick another or copy it.")
+        #expect(!actions(state.rows).contains(.browser("org.mozilla.firefox")))
+    }
+
     @Test func failedListReadsNaturally() {
         let link = pending("https://jira.acme.io/x", option: true)
         #expect(picker(link, failed: ["acme"]).alert == "Acme did not open it. Pick another or copy it.")

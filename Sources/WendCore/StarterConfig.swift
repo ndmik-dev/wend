@@ -24,7 +24,7 @@ public enum StarterConfig {
             let base = slug(browser.name, or: "browser")
             let id = unique(base)
             first = first ?? id
-            if browser.bundleID == previousDefault { fallback = id }
+            if let previousDefault, browser.bundleID.caseInsensitiveCompare(previousDefault) == .orderedSame { fallback = id }
             lines.append("    { id: \(quote(id)), browser: \(quote(browser.bundleID)) },")
             guard let profiles = browser.profiles, profiles.count > 1 else { continue }
             for profile in profiles {

@@ -151,6 +151,13 @@ private func runner(_ launcher: FakeLauncher) -> HandoffRunner {
         #expect(delivery.steps.map(\.failure) == ["app not found", "exit status 1", nil])
         #expect(delivery.recovered)
         #expect(delivery.notice == "Opened acme.slack.com in helium: slack failed")
+        #expect(delivery.notice(naming: Target.displayName) == "Opened acme.slack.com in Helium: Slack failed")
+    }
+
+    @Test func rewriteMissIsNotAnAppFailure() async {
+        let launcher = FakeLauncher([chrome: .failure("spawn error 2"), helium: .failure("app not found")])
+        let delivery = await runner(launcher).deliver(link("https://acme.slack.com/help"), to: "slack", config, environment)
+        #expect(delivery.failedTargets == ["acme", "helium"])
     }
 
     @Test func everythingFailsEndsInThePicker() async {

@@ -201,10 +201,15 @@ public struct Delivery: Sendable, Equatable {
         return steps.contains { $0.failure != nil && !$0.routine }
     }
 
-    public var notice: String? {
-        guard recovered, case .delivered(let target) = result,
-              let failed = steps.first(where: { $0.failure != nil && !$0.routine }) else { return nil }
-        return "Opened \(host) in \(target): \(failed.target) failed"
+    public var failedTargets: [String] {
+        steps.filter { $0.failure != nil && !$0.routine }.map(\.target)
+    }
+
+    public var notice: String? { notice(naming: { $0 }) }
+
+    public func notice(naming name: (String) -> String) -> String? {
+        guard case .delivered(let target) = result, let failed = failedTargets.first else { return nil }
+        return "Opened \(host) in \(name(target)): \(name(failed)) failed"
     }
 
     public func logLines(_ link: Link) -> [String] {

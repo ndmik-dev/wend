@@ -135,11 +135,16 @@ public struct ConfigError: Error, Sendable, Equatable, CustomStringConvertible {
 extension Config {
     /// A browser the owner picked from discovery, as a plain target with an id no config target uses.
     public func addingPickedBrowser(_ bundleID: String) -> (config: Config, id: String) {
-        var id = "picked \(bundleID)"
-        while target(id) != nil { id += "'" }
+        let id = pickedBrowserID(bundleID)
         var config = self
         config.targets.append(Target(id: id, kind: .browser(bundleID: bundleID, profile: nil)))
         return (config, id)
+    }
+
+    func pickedBrowserID(_ bundleID: String) -> String {
+        var id = "picked \(bundleID)"
+        while target(id) != nil { id += "'" }
+        return id
     }
 }
 

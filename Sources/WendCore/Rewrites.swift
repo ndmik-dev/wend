@@ -30,7 +30,8 @@ enum SlackRewrite {
     static func apply(_ link: Link, teams: [String: String]) -> URL? {
         guard let parts = segments(link.path) else { return nil }
         if link.host == "app.slack.com" {
-            guard parts.count == 3, parts[0] == "client", isTeam(parts[1]), isConversation(parts[2]) else { return nil }
+            guard parts.count == 3, parts[0] == "client", isTeam(parts[1]),
+                  teams.values.contains(String(parts[1])), isConversation(parts[2]) else { return nil }
             return build(team: String(parts[1]), id: String(parts[2]), message: nil, thread: nil)
         }
         guard link.host.hasSuffix(".slack.com") else { return nil }

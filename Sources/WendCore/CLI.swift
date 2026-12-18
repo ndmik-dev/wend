@@ -38,6 +38,8 @@ public enum CLI {
 
     public static func run(_ arguments: [String], _ environment: CLIEnvironment) -> CLIResult {
         do {
+            if arguments == ["--help"] || arguments == ["-h"] { return CLIResult(stdout: usage) }
+            if arguments == ["--version"] { return CLIResult(stdout: "wend 0.1.0\n") }
             let options = try Options(arguments)
             switch options.command {
             case "test", "explain": return route(options, environment, explain: options.command == "explain")
@@ -416,7 +418,7 @@ public enum CLI {
         }
         let discovery = Discovery.run(environment.paths, environment.lookup)
         do {
-            try StarterConfig.write(StarterConfig.text(browsers: discovery.browsers, previousDefault: environment.previousBrowser), to: url)
+            try StarterConfig.write(StarterConfig.text(browsers: discovery.browsers, previousDefault: environment.previousBrowser ?? environment.handlers().https), to: url)
         } catch {
             return CLIResult(stderr: "cannot write \(url.path): \(error.localizedDescription)\n", code: 1)
         }

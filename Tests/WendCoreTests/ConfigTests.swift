@@ -172,6 +172,26 @@ private func config(targets: String = """
         ])
     }
 
+    @Test(arguments: ["", "  ", "..", "../Default", "a/b"])
+    func profileMustBeADirectoryName(_ profile: String) {
+        let messages = errors(config(targets: """
+            { id: "helium", browser: "net.imput.helium", profile: "\(profile)" },
+            """))
+        #expect(messages.contains { $0.contains("profile") })
+    }
+
+    @Test func profileUsesCanonicalBundleID() throws {
+        let text = config(targets: """
+            { id: "helium", browser: "com.google.chrome", profile: "Default" },
+            """)
+        #expect(try Config.parse(Data(text.utf8)).fallbackTarget?.bundleID == "com.google.Chrome")
+    }
+
+    @Test func impossibleHostPatternsAreRejected() {
+        #expect(!HostPattern.isValid("ex!ample.com"))
+        #expect(!HostPattern.isValid("*.ex!ample.com"))
+    }
+
     @Test func unknownRewrite() {
         let messages = errors(config(targets: """
             { id: "x", app: "us.zoom.xos", rewrite: "zoom" },

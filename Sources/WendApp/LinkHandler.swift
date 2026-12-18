@@ -78,11 +78,13 @@ final class LinkHandler: NSObject {
         var route = decide(text, context, config, environment)
         if ask.isActive(at: Date()) { route = route.askingEveryTime(context) }
         log.info("\(route.logLine, privacy: .public)")
-        picker.linkArrived()
         switch route {
-        case .drop: break
-        case .ask(let pending): picker.add(pending)
+        case .drop: return
+        case .ask(let pending):
+            picker.linkArrived()
+            picker.add(pending)
         case .handoff(let link, let target, let evaluation):
+            picker.linkArrived()
             deliver(link, to: target, config, PendingLink(text: link.text, link: link, evaluation: evaluation,
                                                           context: context, reason: .unmatched))
         }
@@ -99,12 +101,12 @@ final class LinkHandler: NSObject {
             await before?.value
             let delivery = await runner.deliver(link, to: target, config, environment)
             for line in delivery.logLines(link) { log.info("\(line, privacy: .public)") }
-            if let notice = delivery.notice { notify(notice) }
+            if let notice = delivery.notice(naming: { name(of: $0, config) }) { notify(notice) }
             if case .delivered(let id) = delivery.result { recent.record(link, target: name(of: id, config)) }
             if delivery.result == .needsPicker {
                 log.error("\(link.redacted, privacy: .public) → picker (handoff failed)")
                 var failed = origin
-                failed.reason = .handoffFailed(delivery.steps.filter { $0.failure != nil }.map(\.target))
+                failed.reason = .handoffFailed(delivery.failedTargets)
                 picker.add(failed)
             }
         }

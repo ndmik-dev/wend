@@ -257,7 +257,14 @@ private extension RawConfig {
                 if raw.profile != nil, Discovery.chromiumDirectory(for: browser) == nil {
                     problems.append("\(label): \"profile\" works with Chrome and Helium only")
                 }
-                kind = .browser(bundleID: browser, profile: raw.profile)
+                if let profile = raw.profile,
+                   profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || profile == "." || profile == ".."
+                    || profile.contains("/") || profile.contains("\0") {
+                    problems.append("\(label): profile must be a directory name")
+                }
+                // NSRunningApplication matches bundle identifiers case-sensitively.
+                let canonical = Discovery.chromiumDataDirectories.keys.first { $0.caseInsensitiveCompare(browser) == .orderedSame }
+                kind = .browser(bundleID: canonical ?? browser, profile: raw.profile)
             case (nil, let app?):
                 if raw.profile != nil { problems.append("\(label): \"profile\" needs \"browser\"") }
                 var rewrite: Rewrite?
@@ -369,6 +376,6 @@ enum HostPattern {
         let body = pattern.hasPrefix("*.") ? String(pattern.dropFirst(2)) : pattern
         guard !body.isEmpty, !body.hasPrefix("."), !body.hasSuffix(".."), !body.contains("..") else { return false }
         let forbidden = CharacterSet(charactersIn: "*/:@?#[]\\%").union(.whitespacesAndNewlines).union(.controlCharacters)
-        return body.unicodeScalars.allSatisfy { !forbidden.contains($0) }
+        return body.unicodeScalars.allSatisfy { !forbidden.contains($0) } && Link.normalise(host: body) != nil
     }
 }

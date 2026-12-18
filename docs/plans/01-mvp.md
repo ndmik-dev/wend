@@ -277,7 +277,7 @@ handler, real launcher, picker panel, menu bar. `wend` is a thin CLI over
 
 ### Task 16 — Live check
 
-- [ ] The installed build is the default browser for a day of real work.
+- [x] The installed build is the default browser for a day of real work.
   Record misses in `docs/reviews/live-1.md` as kind of link, source,
   expected and actual, with made-up names only. Fix each or move it to
   plan 2.

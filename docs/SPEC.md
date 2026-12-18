@@ -207,7 +207,7 @@ parameter, their order, or the fragment. Off with `clean.tracking: false`.
 | `app` | Apply `rewrite`; on success `NSWorkspace.open([rewritten], withApplicationAt:)`. If the rewrite does not apply, the original URL goes to `else` (default: the fallback). |
 
 `profile` is the directory name from `Local State` (`Default`,
-`Profile 2`), shown by its display name, and works with the browsers of
+`Profile 2`), a single nonblank directory name (no slash, NUL, `.` or `..`), shown by its display name, and works with the browsers of
 §6.1 (Chrome, Helium) only; on any other browser it is a config error. If discovery works and the
 directory is not listed, the handoff fails before launch: Chromium
 otherwise creates a new empty profile with its own window.
@@ -219,7 +219,7 @@ otherwise creates a new empty profile with its own window.
   `/p<16 digits>` adds `message=<10 digits>.<6 digits>` (Slack highlights
   the message), and a `thread_ts` query is carried over (Slack opens the
   thread in the side panel). `app.slack.com/client/<T>/<id>` carries both
-  ids. `<sub>` → team id via §6.2; unknown → `else`. Never guess a team id:
+  ids. Both forms require a known team id (§6.2); unknown → `else`. Never guess a team id:
   Slack answers an unknown one by only coming to the front, with no error,
   so the handoff would look successful and the link would be lost.
 - **telegram:** `t.me/<name>` → `tg://resolve?domain=<name>`, and
@@ -309,7 +309,7 @@ background), one column 330 pt wide, height that fits the content.
   open it; the first row is "Copy link" (`⌘C`), then the targets.
 - Not a valid link (§3.1): an alert line with the reason, the received text
   as the header, and "Copy link" as the only row.
-- Cancel or losing focus hands off nothing. The URL stays in memory as
+- Losing focus keeps the picker open. Esc or a click outside cancels without a handoff. The URL stays in memory as
   "Reopen last link" in the menu until the next link arrives or 10 minutes
   pass.
 
@@ -337,6 +337,8 @@ Not in plan 1. The config file and the `wend` CLI cover it.
 
 ## 8. CLI
 
+`wend --help` or `wend -h` prints usage. `wend --version` prints the release version.
+
 `wend`, a thin executable over `WendCore`; `bundle.sh --install` links it
 into `~/.local/bin`.
 
@@ -357,8 +359,8 @@ into `~/.local/bin`.
 SwiftPM, no Xcode project, no dependencies. `WendCore` (library), `wend`
 (CLI), `WendApp` (AppKit app delegate, SwiftUI views), bundled by
 `Scripts/bundle.sh` into `Wend.app` (`LSUIElement`, `dev.ndmik.wend`).
-Ad-hoc signed in plan 1; Developer ID, notarization and
-`ndmik/homebrew-tap` before the public release.
+Source releases on GitHub and `ndmik-dev/homebrew-tap` build and sign locally
+with an ad-hoc identity. No prebuilt or notarized download.
 
 ## 10. Later (plan 2+)
 

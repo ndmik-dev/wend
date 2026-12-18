@@ -152,6 +152,16 @@ private func run(_ arguments: [String], _ paths: Paths, handlers: (String?, Stri
         #expect(result.stderr.contains("missing key \"fallback\""))
     }
 
+    @Test func helpAndVersion() throws {
+        let paths = try home(config: nil)
+        for flag in ["--help", "-h"] {
+            let result = run([flag], paths)
+            #expect(result.code == 0)
+            #expect(result.stdout.contains("wend explain"))
+        }
+        #expect(run(["--version"], paths).stdout == "wend 0.1.0\n")
+    }
+
     @Test func usageErrors() throws {
         let paths = try home()
         #expect(run([], paths).code == 64)
@@ -249,6 +259,14 @@ private func run(_ arguments: [String], _ paths: Paths, handlers: (String?, Stri
         let result = run(["doctor"], try home(config: "{"), handlers: ("dev.ndmik.wend", "dev.ndmik.wend"), previous: nil)
         #expect(result.stdout.contains("previous  none\n"))
         #expect(result.stdout.contains("config    syntax:"))
+    }
+
+    @Test func initUsesCurrentBrowserBeforeWendBecomesDefault() throws {
+        let paths = try home(config: nil)
+        let result = run(["init"], paths, handlers: (nil, "net.imput.helium"), previous: nil)
+        #expect(result.code == 0)
+        let config = try Config.parse(Data(contentsOf: paths.config))
+        #expect(config.fallbackTarget?.bundleID == "net.imput.helium")
     }
 
     @Test func initWritesOnce() throws {

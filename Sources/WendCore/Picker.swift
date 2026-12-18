@@ -71,7 +71,13 @@ public struct PickerState: Sendable, Equatable {
             if case .browser(let bundleID, nil) = target.kind { return bundleID.lowercased() }
             return nil
         })
+        var failedNames: [String: String] = [:]
         for browser in discovery.browsers where !plain.contains(browser.bundleID.lowercased()) {
+            let id = config.pickedBrowserID(browser.bundleID)
+            if failed.contains(id) {
+                failedNames[id] = browser.name
+                continue
+            }
             built.append(PickerRow(action: .browser(browser.bundleID), name: browser.name, bundleID: browser.bundleID))
         }
 
@@ -80,7 +86,7 @@ public struct PickerState: Sendable, Equatable {
             alert = nil
         } else {
             rows = [PickerRow(action: .copy, name: "Copy link")] + built
-            alert = "\(Self.list(failed.map(Target.displayName))) did not open it. Pick another or copy it."
+            alert = "\(Self.list(failed.map { failedNames[$0] ?? Target.displayName($0) })) did not open it. Pick another or copy it."
         }
     }
 
