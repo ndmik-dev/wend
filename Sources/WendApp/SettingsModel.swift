@@ -14,6 +14,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var error: String?
     @Published var draft: UIRule?
     @Published var section = 0
+    var fallbackSelection: String { settings.fallback ?? config.fallback }
     var onSetup: (() -> Void)?
     var onChange: (() -> Void)?
     private let store: ConfigStore

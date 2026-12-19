@@ -90,7 +90,7 @@ struct PickerView: View {
                 hint("1–9", "open"); Spacer(minLength: 6)
                 hint("↑↓ ↩", "choose"); Spacer(minLength: 6)
                 hint("⌘C", "copy"); Spacer(minLength: 6)
-                hint("⌘R", actions.rule == nil ? "rule" : "save rule"); Spacer(minLength: 6)
+                hint("⌘R", "rule"); Spacer(minLength: 6)
                 hint("esc", "cancel")
             }
         }

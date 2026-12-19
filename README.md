@@ -10,7 +10,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/picker-dark.png">
-    <img src="docs/images/wend.gif" width="330" alt="A Calendar link opens the Wend picker. Typing north narrows the list to the Northwind Chrome profile. Sample data.">
+    <img src="docs/images/wend.gif" width="330" alt="Typing acm selects the Acme Chrome profile. The picker offers to remember a GitHub folder or the whole site. Sample data.">
   </picture>
 </p>
 
@@ -27,10 +27,9 @@ Requires macOS 14+ and Swift 6. Homebrew builds and signs Wend locally.
 ```sh
 brew install ndmik-dev/tap/wend
 wend-install
-wend init
 ```
 
-Choose **Set as default browser** in the menu bar. Wend asks when no rule matches. Hold **Option** while opening a link to choose even when a rule matches.
+Choose your profiles in setup and set Wend as your default browser. Wend asks when no rule matches. Hold **Option** while opening a link to choose even when a rule matches.
 
 To update, run `brew upgrade wend` and then `wend-install`. To remove Wend, first switch your default browser back in System Settings, then quit Wend, trash the app and run `brew uninstall wend`.
 
@@ -38,15 +37,17 @@ If macOS blocks profile discovery, `wend doctor` reports it. You can still [spec
 
 ## Rules
 
+Select a profile and press **⌘R**. Remember just one folder, the whole site or links from the current app when available. Check the result in **Settings → Rules** without opening a browser. [Try your first rule](docs/setup.md)
+
 Type to filter, press **1–9** to open, or use **↑ ↓** and **Return**. **⌘C** copies the link. **Esc** cancels. You can reopen a cancelled link from the menu for ten minutes or until the next link arrives.
 
-**⌘R** copies a rule for the selected destination. Paste it into `~/.config/wend/wend.json5`. For example, with a target named `acme`, add this to `rules`:
+Prefer a config file? Run `wend init` to create `~/.config/wend/wend.json5`. For example, with a target named `acme`, add this to `rules`:
 
 ```json5
 { name: "Acme meetings", host: ["meet.acme.io"], open: "acme" }
 ```
 
-First match wins. Edits reload automatically. [Full config example](docs/SPEC.md#41-file)
+Manual rules run first. First match wins. Edits reload automatically. [Full config example](docs/SPEC.md#41-file)
 
 ## CLI
 
@@ -67,9 +68,10 @@ Wend makes no network requests. It reads browser profile names and colours and S
 ```sh
 swift test
 Scripts/bundle.sh --install
-~/.local/bin/wend init
 ```
+
+On first launch, choose your profiles and fallback in setup. Existing users can run setup again from **Settings → General**.
 
 The installer copies Wend to Applications and links the CLI in `~/.local/bin`. Neither installer changes your default browser.
 
-[Changelog](CHANGELOG.md) · [How routing works](docs/SPEC.md) · [Report a bug](https://github.com/ndmik-dev/wend/issues/new) · [MIT](LICENSE)
+[Changelog](CHANGELOG.md) · [How routing works](docs/SPEC.md) · [Report a bug](https://github.com/ndmik-dev/wend/issues/new?template=bug.yml) · [MIT](LICENSE)

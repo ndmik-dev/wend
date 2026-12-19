@@ -52,6 +52,27 @@ struct PickerCheck {
             timestamp: 0, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         app.sendEvent(click)
         precondition(!panel.isVisible && picker.reopen.link(at: Date())?.text == second.text)
+
+        var attempts = 0
+        picker.onSaveRule = { rule, _ in
+            precondition(rule.folder == "/second" && rule.host == "example.com")
+            attempts += 1
+            return attempts == 2
+        }
+        picker.reopenLast()
+        let commandR = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "r", charactersIgnoringModifiers: "r",
+            isARepeat: false, keyCode: 15)!
+        let enter = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: 36)!
+        precondition(panel.performKeyEquivalent(with: commandR))
+        panel.sendEvent(key)
+        precondition(attempts == 0 && panel.isVisible)
+        panel.sendEvent(enter)
+        precondition(attempts == 1 && panel.isVisible && chosen == [link.text])
+        panel.sendEvent(enter)
+        precondition(attempts == 2 && !panel.isVisible && chosen == [link.text, second.text])
     }
 }
 

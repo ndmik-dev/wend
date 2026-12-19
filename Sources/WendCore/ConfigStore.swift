@@ -60,7 +60,7 @@ public final class ConfigStore: @unchecked Sendable {
 
     /// The config to route by: the last good merge of both files, or the no-file behaviour.
     public func active(previousBrowser: String?) -> Config {
-        let pair = lock.withLock { good } ?? (nil, UISettings())
+        let pair = lock.withLock { good } ?? (manual: nil, ui: UISettings())
         let base = pair.manual ?? Config.withoutFile(previousBrowser: previousBrowser)
         return (try? base.merging(pair.ui)) ?? base
     }
@@ -106,7 +106,7 @@ public final class ConfigStore: @unchecked Sendable {
                 // Nothing merged yet: the manual file routes on its own rather than not at all.
                 if good == nil { good = (manualGood, UISettings()) }
             }
-            let pair = good ?? (nil, UISettings())
+            let pair = good ?? (manual: nil, ui: UISettings())
             let config = (try? (pair.manual ?? Config.withoutFile(previousBrowser: nil)).merging(pair.ui))
             if !errors.isEmpty {
                 let hasGood = pair.manual != nil || pair.ui != UISettings()

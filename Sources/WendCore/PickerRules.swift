@@ -128,7 +128,15 @@ extension PickerState {
 
     private func profile(for row: PickerRow) -> UIProfile? {
         let profiles = config.uiSettings.profiles
-        switch row.action {
+        var action = row.action
+        if config.hasSyntheticDefault, action == .target("default"), let browser = config.target("default") {
+            // A rule must outlive changes to the previous browser and creation of a manual file.
+            if let existing = profiles.first(where: { $0.directory == nil && $0.bundleID == browser.bundleID }) {
+                return existing
+            }
+            action = .browser(browser.bundleID)
+        }
+        switch action {
         case .copy:
             return nil
         case .target(let id):

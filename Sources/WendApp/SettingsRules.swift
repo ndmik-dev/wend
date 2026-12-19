@@ -25,7 +25,7 @@ struct SettingsRules: View {
                 }
                 .onMove { from, to in change("Rule moved") { $0.rules.move(fromOffsets: from, toOffset: to) } }
                 if rules.isEmpty {
-                    Text("No saved rules").foregroundStyle(.secondary)
+                    Text("Press ⌘R in the picker to save a rule, or use Add Rule.").foregroundStyle(.secondary)
                 }
             } header: {
                 HStack {
@@ -34,7 +34,7 @@ struct SettingsRules: View {
                         Text("First match wins. Move specific rules above general ones.").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button { editing = SettingsRuleEditing(index: nil, rule: UIRule(host: "", target: model.config.fallback)) } label: {
+                    Button { editing = SettingsRuleEditing(index: nil, rule: UIRule(host: "", target: model.fallbackSelection)) } label: {
                         Label("Add Rule", systemImage: "plus")
                     }
                 }
@@ -76,7 +76,7 @@ struct SettingsRules: View {
             HStack(spacing: 10) {
                 Text("\(index + 1)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 16, alignment: .trailing)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(rule.host + (rule.folder.map { $0 + "/…" } ?? "")).lineLimit(1).truncationMode(.middle)
+                    Text(rule.host + (rule.folder.map { $0 + "/…" } ?? "")).font(.system(size: 15)).lineLimit(1).truncationMode(.middle)
                     Text(rule.source.map(appName) ?? "Any app").font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -137,7 +137,7 @@ struct SettingsRules: View {
 
     @ViewBuilder private var tester: some View {
         HStack(spacing: 8) {
-            TextField("Link", text: $testText, prompt: Text("https://github.com/acme/design"))
+            TextField("Link", text: $testText, prompt: Text(verbatim: "https://github.com/acme/design"))
                 .textFieldStyle(.roundedBorder).labelsHidden()
             Picker("Source app", selection: $testSource) {
                 Text("Unknown app").tag("")

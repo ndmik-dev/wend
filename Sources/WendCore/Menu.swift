@@ -1,5 +1,12 @@
 import Foundation
 
+extension Config {
+    public func recentTargetID(_ id: String) -> String {
+        guard hasSyntheticDefault, id == "default", let browser = target(id) else { return id }
+        return pickedBrowserID(browser.bundleID)
+    }
+}
+
 /// The menu's Recent list (SPEC §7.2): host and target name only, newest first, in memory only (hard rule 4).
 public struct RecentLinks: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {

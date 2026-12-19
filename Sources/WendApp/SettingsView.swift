@@ -78,12 +78,16 @@ struct SettingsGeneral: View {
             Section("Links") {
                 Toggle(isOn: Binding(get: { model.config.unmatched == .ask }, set: { ask in saveChange(model) { $0.ask = ask } })) {
                     Text("Show picker for unmatched links")
-                    Text("Turn off to open these links in your fallback browser.")
+                    if case .target(let id) = model.config.unmatched, id != model.config.fallback {
+                        Text("Opens in \(model.targetName(id)). Turning this on and off switches to the fallback browser.")
+                    } else {
+                        Text("Turn off to open these links in your fallback browser.")
+                    }
                 }
-                Picker(selection: Binding(get: { model.config.fallback }, set: { id in saveChange(model) { $0.fallback = id } })) {
+                Picker(selection: Binding(get: { model.fallbackSelection }, set: { id in saveChange(model) { $0.fallback = id } })) {
                     ForEach(model.settings.profiles, id: \.id) { profile in Text(profile.name).tag(profile.id) }
-                    if !model.settings.profiles.contains(where: { $0.id == model.config.fallback }) {
-                        Text(Target.displayName(model.config.fallback)).tag(model.config.fallback)
+                    if !model.settings.profiles.contains(where: { $0.id == model.fallbackSelection }) {
+                        Text(Target.displayName(model.fallbackSelection)).tag(model.fallbackSelection)
                     }
                 } label: {
                     Text("Fallback browser")

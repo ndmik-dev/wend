@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a problem with Wend or its CLI.
+body:
+  - type: markdown
+    attributes:
+      value: This report is public. Use example.com and made-up profile names. Leave out real links, workspace IDs, logs and config files.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: I held Option and clicked a link in Calendar…
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Wend, macOS and browser versions
+      description: Run wend --version for the CLI version.

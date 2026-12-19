@@ -65,11 +65,21 @@ public struct PickerState: Sendable, Equatable {
         }
         add(config.fallback)
         let suggested = ids.count
-        for target in config.targets { add(target.id) }
+        for target in config.targets {
+            if config.hasSyntheticDefault, target.id == "default", config.fallback != target.id,
+               config.targets.contains(where: { $0.id != target.id && $0.kind == target.kind }) { continue }
+            add(target.id)
+        }
 
         var built = ids.enumerated().map { index, id in
-            Self.row(config.target(id)!, isFallback: id == config.fallback && index < suggested,
-                     endsGroup: index == suggested - 1, discovery, names)
+            let target = config.target(id)!
+            var row = Self.row(target, isFallback: id == config.fallback && index < suggested,
+                               endsGroup: index == suggested - 1, discovery, names)
+            if config.hasSyntheticDefault && id == "default" {
+                row.name = names[target.bundleID.lowercased()]
+                    ?? discovery.browsers.first { $0.bundleID == target.bundleID }?.name ?? target.bundleID
+            }
+            return row
         }
         let plain = Set(config.targets.compactMap { target -> String? in
             if case .browser(let bundleID, nil) = target.kind { return bundleID.lowercased() }

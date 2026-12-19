@@ -18,4 +18,5 @@ jobs:
       - run: swift --version
       - run: swift build
       - run: swift test
+      - run: Scripts/check-settings.sh
       - run: Scripts/bundle.sh

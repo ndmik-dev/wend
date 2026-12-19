@@ -10,6 +10,13 @@ private func link(_ text: String) -> Link {
 }
 
 @Suite struct RecentLinksTests {
+    @Test func recentRulesIdentifyThePreviousBrowserByBundle() {
+        let config = Config.withoutFile(previousBrowser: "com.google.Chrome")
+        #expect(config.recentTargetID("default") == "picked com.google.Chrome")
+        let manual = Config(fallback: "default", targets: config.targets)
+        #expect(manual.recentTargetID("default") == "default")
+    }
+
     @Test func holdsHostAndTargetOnly() {
         var recent = RecentLinks()
         recent.record(link("https://jira.acme.io/browse/AC-142?token=secret#c"), target: "Acme")

@@ -80,6 +80,11 @@ extension Config {
             }
         }
 
+        // With no manual file, setup can give the previous browser a stable profile ID.
+        if hasSyntheticDefault, ui.fallback == nil, let previous = fallbackTarget,
+           let profile = merged.targets.first(where: { $0.id != previous.id && $0.kind == previous.kind }) {
+            merged.fallback = profile.id
+        }
         if let fallback = ui.fallback {
             if merged.target(fallback) == nil {
                 problems.append("\(file) fallback: \"\(fallback)\" is not a target")

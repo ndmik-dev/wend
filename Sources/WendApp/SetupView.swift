@@ -20,7 +20,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 16) {
             switch step {
             case 1:
-                heading("Choose your browsers", "Only checked profiles appear in the picker.")
+                heading("Choose what appears in the picker", "Select a browser, individual profiles, or both.")
                 List {
                     ForEach($value.profiles, id: \.id) { $profile in
                         Toggle(isOn: $profile.visible) {
@@ -66,7 +66,7 @@ struct SetupView: View {
                 Spacer()
             default:
                 if let choice {
-                    heading("Opened in \(choice.name)", "Sample only. No browser was launched.")
+                    heading("Would open in \(choice.name)", "Sample only. No browser was launched.")
                     profileLabel(choice)
                     Text("Hold Option to pick a different profile. Press ⌘R in the picker to create a rule.")
                     Button("Try again") { self.choice = nil }
@@ -105,6 +105,7 @@ struct SetupView: View {
                     }
                     if step == 4 { finish() } else { step += 1 }
                 }
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(step < 3 && (!value.profiles.contains(where: \.visible) || original != model.settings))
             }
@@ -137,7 +138,7 @@ struct SetupView: View {
                                             blue: Double(rgb & 255) / 255))
                             .frame(width: 8, height: 8)
                     }
-                    Text(profile.name).lineLimit(1)
+                    Text(profile.name).font(.system(size: 15)).lineLimit(1)
                 }
                 if let directory = profile.directory {
                     Text("\(model.discovery.browsers.first(where: { $0.bundleID == profile.bundleID })?.name ?? profile.bundleID) · \(directory)")

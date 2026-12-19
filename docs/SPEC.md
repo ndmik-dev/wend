@@ -179,7 +179,9 @@ The app never rewrites `wend.json5`. Save conflicts require a refresh.
 Only the owner's choices are written: a discovered profile is saved once
 it is edited, reordered or used by a rule, and a fallback once it is picked.
 When unmatched links follow the manual fallback, they follow a fallback
-picked in Settings. If the settings file cannot be merged at launch, the
+picked in Settings. Turning the picker off explicitly selects the fallback for unmatched links.
+If a manual edit makes the saved rules incompatible, reload keeps the last
+working pair and reports the error. If the settings file cannot be merged at launch, the
 manual file routes alone and the menu shows the error.
 CLI commands use both files unless given a specific `--config` file.
 
@@ -301,8 +303,7 @@ mockup (plan 1, Task 10) before they are built.
 ### 7.1 Picker
 
 Direction A · List, approved in `mockups/wend.html` (plan 1, Task 10).
-Non-activating `NSPanel` near the pointer (Backtern's switcher pattern:
-borderless, `canBecomeKey`, floating, follows the active Space, opaque
+Non-activating `NSPanel` near the pointer (borderless, `canBecomeKey`, floating, follows the active Space, opaque
 background), one column 330 pt wide, height that fits the content.
 
 - Header: host in 15 pt; under it one grey line with the source app's icon

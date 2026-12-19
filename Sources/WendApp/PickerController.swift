@@ -3,7 +3,7 @@ import os
 import SwiftUI
 import WendCore
 
-/// Backtern's switcher pattern: borderless, non-activating, takes the keyboard, floats on the active Space.
+/// Borderless, non-activating, takes the keyboard, floats on the active Space.
 private final class PickerPanel: NSPanel {
     /// Sees every key before the hosted view; `true` when handled.
     var onKey: ((NSEvent) -> Bool)?

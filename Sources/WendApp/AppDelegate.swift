@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let profile = model.settings.profiles.first { $0.id == entry.targetID }
                 ?? model.settings.profiles.first { "picked " + $0.bundleID == entry.targetID && $0.directory == nil }
             model.section = 2
-            model.draft = UIRule(host: entry.host, target: profile?.id ?? entry.targetID ?? model.config.fallback)
+            model.draft = UIRule(host: entry.host, target: profile?.id ?? entry.targetID ?? model.fallbackSelection)
         }
         if settingsWindow == nil {
             let controller = NSHostingController(rootView: SettingsView(model: model))

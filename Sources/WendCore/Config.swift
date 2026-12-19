@@ -2,6 +2,7 @@ import Foundation
 
 /// The config file, SPEC §4.1.
 public struct Config: Sendable, Equatable {
+    private(set) var hasSyntheticDefault = false
     public var version: Int
     public var fallback: String
     public var unmatched: Open
@@ -31,7 +32,9 @@ public struct Config: Sendable, Equatable {
     public static func withoutFile(previousBrowser: String?) -> Config {
         var browser = "com.apple.Safari"
         if let previousBrowser, !previousBrowser.isEmpty, !Wend.isWend(previousBrowser) { browser = previousBrowser }
-        return Config(fallback: "default", targets: [Target(id: "default", kind: .browser(bundleID: browser, profile: nil))])
+        var config = Config(fallback: "default", targets: [Target(id: "default", kind: .browser(bundleID: browser, profile: nil))])
+        config.hasSyntheticDefault = true
+        return config
     }
 }
 

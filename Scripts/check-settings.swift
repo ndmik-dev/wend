@@ -21,6 +21,10 @@ struct SettingsCheck {
         ])
         let model = SettingsModel(store: store)
         model.refresh(report)
+        guard model.settings.profiles.contains(where: { $0.id == model.fallbackSelection }) else {
+            print("Setup and General must agree on a discovered fallback")
+            exit(1)
+        }
         try capture(SetupView(model: model, finish: {}), name: "setup", width: 460, height: 466)
         var settings = model.settings
         let target = settings.profiles.first { $0.name == "Acme" }!
@@ -31,7 +35,19 @@ struct SettingsCheck {
             settings.profiles[0].color = swatch.argb
             _ = try Config.withoutFile(previousBrowser: nil).merging(settings)
         }
-        guard model.save(settings) else { throw ConfigError([model.error ?? "Settings save failed"]) }
+        guard model.save(settings, complete: true) else { throw ConfigError([model.error ?? "Settings save failed"]) }
+        guard case .ask(let link) = decide("https://github.com/acme/design", LinkContext(source: nil, option: true),
+            model.config, RoutingEnvironment(slackTeams: [:], profiles: [:])) else { fatalError("Expected picker") }
+        var picker = PickerState(link, config: model.config, discovery: report, appNames: ["com.google.Chrome": "Chrome"])
+        let icons = IconCache()
+        let actions = PickerView.Actions(rule: { _ in }, scope: { _ in }, back: {})
+        for frame in ["picker", "selected", "scope"] {
+            if frame == "selected" { picker.type("acm") }
+            if frame == "scope" { precondition(picker.beginRule()) }
+            if frame == "selected" { precondition(picker.visible.map(\.name) == ["Acme"]) }
+            let content = PickerView(state: picker, waiting: 0, icons: icons, actions: actions)
+            try capture(content, name: frame, width: PickerView.width, height: NSHostingView(rootView: content).fittingSize.height)
+        }
         let rule = UIRule(host: "acme.io", target: target.id)
         precondition(model.remember(rule, profile: target))
         precondition(model.remember(rule, profile: target))

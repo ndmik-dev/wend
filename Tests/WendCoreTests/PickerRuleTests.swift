@@ -46,6 +46,40 @@ private func state(_ text: String = "https://github.com/acme/design?tab=1#readme
 private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.action) }
 
 @Suite struct PickerPresentationTests {
+    @Test func skippedSetupSavesTheBrowserInsteadOfDefault() throws {
+        let config = Config.withoutFile(previousBrowser: chrome)
+        let picker = PickerState(link("https://example.com", config: config), config: config, discovery: discovery, appNames: [:])
+        let row = try #require(picker.rows.first)
+        let saved = try #require(picker.savedRule(for: row, scope: .host))
+        #expect(saved.rule.target != "default")
+        #expect(saved.profile.name == "Google Chrome")
+        let ui = try #require(UISettings().remembering(saved.rule, profile: saved.profile,
+                                                        isTarget: config.target(saved.rule.target) != nil))
+        for next in [Config.withoutFile(previousBrowser: firefox), base] {
+            let merged = try next.merging(ui)
+            #expect(merged.target(saved.rule.target)?.bundleID == chrome)
+        }
+    }
+
+    @Test func renamingThePreviousBrowserDoesNotAddASecondRow() throws {
+        let ui = UISettings(profiles: [UIProfile(id: "safari", name: "Personal", bundleID: safari)])
+        let config = try Config.withoutFile(previousBrowser: safari).merging(ui)
+        let picker = PickerState(link("https://example.com", config: config), config: config, discovery: discovery, appNames: [:])
+        #expect(picker.rows.filter { $0.bundleID == safari }.map(\.name) == ["Personal"])
+        #expect(config.fallbackTarget?.bundleID == safari)
+    }
+
+    @Test func setupReplacesOnlyTheSyntheticDefault() throws {
+        let ui = UISettings(profiles: [UIProfile(id: "safari", name: "Safari", bundleID: safari)], fallback: "safari")
+        let automatic = Config.withoutFile(previousBrowser: safari)
+        let manual = Config(fallback: "default", targets: automatic.targets)
+        for (base, expected) in [(automatic, ["safari"]), (manual, ["safari", "default"])] {
+            let config = try base.merging(ui)
+            let picker = PickerState(link("https://example.com", config: config), config: config, discovery: discovery, appNames: [:])
+            #expect(actions(picker.rows.filter { $0.bundleID == safari }) == expected.map(PickerRow.Action.target))
+        }
+    }
+
     @Test func noUISettingsKeepsTheOrder() {
         #expect(actions(state().rows) == [
             .target("personal"), .target("acme"), .target("northwind"), .target("slack"),
