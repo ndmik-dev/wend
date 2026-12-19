@@ -14,6 +14,14 @@ private final class PickerPanel: NSPanel {
         if event.type == .keyDown, onKey?(event) == true { return }
         super.sendEvent(event)
     }
+
+    /// ⌘ keys reach the main menu before `sendEvent`. None of them may get there while a link waits: ⌘Q would
+    /// quit with it (SPEC hard rule 1).
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, event.modifierFlags.contains(.command) else { return super.performKeyEquivalent(with: event) }
+        _ = onKey?(event)
+        return true
+    }
 }
 
 /// Shows queued links one at a time near the pointer (SPEC §7.1). Cancel keeps the link for "Reopen last link".
@@ -23,6 +31,11 @@ final class PickerController: NSObject {
     var onChoose: ((PendingLink, PickerRow.Action, Config) -> Void)?
     /// Builds the state for a link with the current config and discovery.
     var makeState: ((PendingLink) -> PickerState)?
+    /// Persists a rule chosen in the picker; `true` once it is saved. Only then does the link open, once.
+    /// Without it, `⌘R` copies a JSON5 snippet instead.
+    var onSaveRule: ((UIRule, UIProfile) -> Bool)?
+    /// Where the pointer was when the panel appeared, until it moves.
+    private var restingPointer: NSPoint?
 
     private(set) var reopen = ReopenSlot()
     private let log = Logger(subsystem: Wend.bundleIdentifier, category: "picker")
@@ -43,7 +56,7 @@ final class PickerController: NSObject {
         return panel
     }()
     private lazy var hosting: NSHostingView<PickerView> = {
-        let view = NSHostingView(rootView: PickerView(state: state!, waiting: 0, icons: icons, choose: { _ in }))
+        let view = NSHostingView(rootView: PickerView(state: state!, waiting: 0, icons: icons, actions: PickerView.Actions()))
         // Intrinsic size only: `render()` sets the frame itself, keeping the top edge.
         view.sizingOptions = [.intrinsicContentSize]
         return view
@@ -71,6 +84,7 @@ final class PickerController: NSObject {
         panel.contentView = hosting
         render()
         placeNearPointer()
+        restingPointer = NSEvent.mouseLocation
         monitorOutsideClicks()
         panel.makeKeyAndOrderFront(nil)
         log.info("shown: \(link.link?.host ?? "invalid link", privacy: .public)")
@@ -78,11 +92,23 @@ final class PickerController: NSObject {
 
     private func render() {
         guard let state else { return }
-        hosting.rootView = PickerView(state: state, waiting: queue.waiting, icons: icons) { [weak self] row in self?.choose(row) }
+        hosting.rootView = PickerView(state: state, waiting: queue.waiting, icons: icons, actions: actions)
         let size = hosting.fittingSize
         let top = panel.frame.maxY
         panel.setFrame(NSRect(x: panel.frame.minX, y: top - size.height, width: PickerView.width, height: size.height), display: true)
         panel.invalidateShadow()
+    }
+
+    private var actions: PickerView.Actions {
+        var actions = PickerView.Actions()
+        actions.choose = { [weak self] row in self?.choose(row) }
+        actions.hover = { [weak self] index in self?.hover(index) }
+        if onSaveRule != nil {
+            actions.rule = { [weak self] row in self?.beginRule(row) }
+            actions.scope = { [weak self] index in self?.chooseScope(index) }
+            actions.back = { [weak self] in self?.back() }
+        }
+        return actions
     }
 
     private func placeNearPointer() {
@@ -116,11 +142,16 @@ final class PickerController: NSObject {
             switch characters.lowercased() {
             case "c": copy(current.pending.text); close(); return true
             case "r":
-                if let row = current.selected, let snippet = current.ruleSnippet(for: row) { copy(snippet) }
+                if onSaveRule != nil {
+                    if current.ruleDraft == nil { beginRule(nil) }
+                } else if let row = current.selected, let snippet = current.ruleSnippet(for: row) {
+                    copy(snippet)
+                }
                 return true
             default: return false
             }
         }
+        if current.ruleDraft != nil { return draftKey(event, characters, flags) }
         switch event.keyCode {
         case 53: cancel(); return true
         case 36, 76:
@@ -141,6 +172,72 @@ final class PickerController: NSObject {
         state = current
         render()
         return true
+    }
+
+    /// Keys while choosing what a rule covers: `1–n` or `↑↓ ↩` choose, `esc` goes back.
+    private func draftKey(_ event: NSEvent, _ characters: String, _ flags: NSEvent.ModifierFlags) -> Bool {
+        guard var current = state else { return false }
+        switch event.keyCode {
+        case 53: back(); return true
+        case 36, 76: chooseScope(nil); return true
+        case 126: current.moveScope(-1)
+        case 125: current.moveScope(1)
+        default:
+            guard !flags.contains(.control), let digit = characters.first?.wholeNumberValue else { return true }
+            if current.ruleDraft?.confirming == nil, let count = current.ruleDraft?.scopes.count, digit >= 1, digit <= count {
+                chooseScope(digit - 1)
+            }
+            return true
+        }
+        state = current
+        render()
+        return true
+    }
+
+    private func hover(_ index: Int) {
+        // A panel that appears under a resting pointer must not move the selection off the suggestion.
+        if let resting = restingPointer {
+            guard NSEvent.mouseLocation != resting else { return }
+            restingPointer = nil
+        }
+        guard var current = state, current.selection != index else { return }
+        current.select(index)
+        guard current.selection != state?.selection else { return }
+        state = current
+        render()
+    }
+
+    private func beginRule(_ row: PickerRow?) {
+        guard var current = state, onSaveRule != nil, current.beginRule(row) else { return }
+        state = current
+        render()
+    }
+
+    private func back() {
+        guard var current = state else { return }
+        current.back()
+        state = current
+        render()
+    }
+
+    /// A folder asks first; a confirmed rule is saved, and only a saved rule opens the link, once.
+    private func chooseScope(_ index: Int?) {
+        guard var current = state, let row = current.ruleDraft?.row else { return }
+        let step = current.chooseScope(index)
+        state = current
+        guard case .save(let rule, let profile) = step, let onSaveRule else {
+            render()
+            return
+        }
+        let saved = onSaveRule(rule, profile)
+        guard var after = state, after.pending == current.pending else { return }
+        if saved {
+            choose(row)
+        } else {
+            after.saveFailed()
+            state = after
+            render()
+        }
     }
 
     private func choose(_ row: PickerRow) {

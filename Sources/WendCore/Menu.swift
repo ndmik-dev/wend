@@ -5,6 +5,7 @@ public struct RecentLinks: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {
         public var host: String
         public var target: String
+        public var targetID: String? = nil
     }
 
     public static let limit = 5
@@ -12,8 +13,8 @@ public struct RecentLinks: Sendable, Equatable {
 
     public init() {}
 
-    public mutating func record(_ link: Link, target: String) {
-        entries.insert(Entry(host: link.host, target: target), at: 0)
+    public mutating func record(_ link: Link, target: String, targetID: String? = nil) {
+        entries.insert(Entry(host: link.host, target: target, targetID: targetID), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
     }
 }

@@ -9,9 +9,11 @@ public struct Config: Sendable, Equatable {
     public var slackWorkspaces: [SlackWorkspace]
     public var targets: [Target]
     public var rules: [Rule]
+    /// The app-managed settings merged into this config; empty for a manual file alone.
+    public var uiSettings: UISettings
 
     public init(version: Int = 1, fallback: String, unmatched: Open = .ask, clean: Clean = Clean(),
-                slackWorkspaces: [SlackWorkspace] = [], targets: [Target], rules: [Rule] = []) {
+                slackWorkspaces: [SlackWorkspace] = [], targets: [Target], rules: [Rule] = [], uiSettings: UISettings = UISettings()) {
         self.version = version
         self.fallback = fallback
         self.unmatched = unmatched
@@ -19,6 +21,7 @@ public struct Config: Sendable, Equatable {
         self.slackWorkspaces = slackWorkspaces
         self.targets = targets
         self.rules = rules
+        self.uiSettings = uiSettings
     }
 
     public func target(_ id: String) -> Target? { targets.first { $0.id == id } }

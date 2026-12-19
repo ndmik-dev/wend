@@ -1,6 +1,4 @@
 import AppKit
-import os
-import ServiceManagement
 import WendCore
 
 /// The menu bar item (SPEC §7.2). The menu is rebuilt each time it opens, so every line is current.
@@ -8,7 +6,8 @@ import WendCore
 final class MenuController: NSObject, NSMenuDelegate {
     private let store: ConfigStore
     private let links: LinkHandler
-    private let log = Logger(subsystem: Wend.bundleIdentifier, category: "menu")
+    var showSettings: ((RecentLinks.Entry?) -> Void)?
+    var openManual: (() -> Void)?
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let errorDot = NSView()
     private let menu = NSMenu()
@@ -46,7 +45,6 @@ final class MenuController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let now = Date()
-        let hasFile = FileManager.default.fileExists(atPath: store.url.path)
 
         if let error = store.error {
             let first = error.messages.first ?? ""
@@ -72,17 +70,18 @@ final class MenuController: NSObject, NSMenuDelegate {
             for entry in recent {
                 let text = NSMutableAttributedString(string: entry.host)
                 text.append(NSAttributedString(string: " → \(entry.target)", attributes: [.foregroundColor: NSColor.secondaryLabelColor]))
-                let row = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+                let row = action(entry.host, #selector(createRule(_:)))
                 row.attributedTitle = text
-                row.isEnabled = false
+                row.representedObject = entry
+                row.toolTip = "Create a rule for this site"
                 menu.addItem(row)
             }
             menu.addItem(.separator())
         }
 
         let ask = links.ask
-        let askItem = NSMenuItem(title: "Ask every time", action: nil, keyEquivalent: "")
-        if let left = ask.minutesLeft(at: now) { askItem.attributedTitle = titled("Ask every time", right: "\(left) min") }
+        let askItem = NSMenuItem(title: "Show picker for all links", action: nil, keyEquivalent: "")
+        if let left = ask.minutesLeft(at: now) { askItem.attributedTitle = titled("Show picker for all links", right: "\(left) min") }
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         let active = ask.isActive(at: now)
@@ -93,22 +92,16 @@ final class MenuController: NSObject, NSMenuDelegate {
             submenu.addItem(choice)
         }
         submenu.addItem(.separator())
-        let stop = action("Stop asking", #selector(stopAsking))
+        let stop = action("Resume automatic routing", #selector(stopAsking))
         stop.isEnabled = active
         submenu.addItem(stop)
         askItem.submenu = submenu
         menu.addItem(askItem)
         menu.addItem(.separator())
 
-        if store.error == nil {
-            let open = action(hasFile ? "Open config" : "No config: run wend init", #selector(openConfig))
-            open.isEnabled = hasFile
-            menu.addItem(open)
-        }
-        if !isDefaultBrowser { menu.addItem(action("Set as default browser", #selector(setDefaultBrowser))) }
-        let login = action("Open at login", #selector(toggleLogin))
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        menu.addItem(login)
+        let settings = action("Settings…", #selector(settings))
+        settings.keyEquivalent = ","
+        menu.addItem(settings)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Wend", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
@@ -171,45 +164,12 @@ final class MenuController: NSObject, NSMenuDelegate {
         links.ask.stop()
     }
 
-    @objc private func openConfig() {
-        if !NSWorkspace.shared.open(store.url) { NSWorkspace.shared.activateFileViewerSelecting([store.url]) }
-    }
+    @objc private func openConfig() { openManual?() }
 
-    private var isDefaultBrowser: Bool {
-        ["http", "https"].allSatisfy { scheme in
-            NSWorkspace.shared.urlForApplication(toOpen: URL(string: "\(scheme)://example.com")!)
-                .flatMap { Bundle(url: $0)?.bundleIdentifier }
-                .map(Wend.isWend) ?? false
-        }
-    }
+    @objc private func settings() { showSettings?(nil) }
 
-    /// SPEC §3.1: store the current handler as the fallback, ask for both schemes, then read both back.
-    @objc private func setDefaultBrowser() {
-        let current = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
-            .flatMap { Bundle(url: $0)?.bundleIdentifier }
-        if let current, !Wend.isWend(current) { UserDefaults.standard.set(current, forKey: Wend.previousBrowserKey) }
-        let app = Bundle.main.bundleURL
-        Task {
-            for scheme in ["http", "https"] {
-                do {
-                    try await NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: scheme)
-                } catch {
-                    log.info("default for \(scheme, privacy: .public): \((error as NSError).code)")
-                }
-            }
-            log.info("default browser: \(self.isDefaultBrowser ? "Wend" : "not Wend", privacy: .public)")
-        }
-    }
-
-    @objc private func toggleLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
-        } catch {
-            log.error("open at login: \(error.localizedDescription, privacy: .public)")
-        }
+    @objc private func createRule(_ sender: NSMenuItem) {
+        guard let entry = sender.representedObject as? RecentLinks.Entry else { return }
+        showSettings?(entry)
     }
 }

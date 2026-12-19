@@ -20,6 +20,23 @@ struct PickerCheck {
             print("Focus loss dismissed the link")
             exit(1)
         }
+        // The app has a main menu since Settings; its ⌘ keys must not fire while a link waits.
+        let quit = QuitProbe()
+        let bar = NSMenu()
+        let menu = NSMenu(title: "Wend")
+        bar.addItem(withTitle: "Wend", action: nil, keyEquivalent: "").submenu = menu
+        menu.addItem(withTitle: "Quit Wend", action: #selector(QuitProbe.fire), keyEquivalent: "q").target = quit
+        app.mainMenu = bar
+        let commandQ = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "q", charactersIgnoringModifiers: "q",
+            isARepeat: false, keyCode: 12)!
+        precondition(bar.performKeyEquivalent(with: commandQ) && quit.fired, "the probe menu does not see ⌘Q")
+        quit.fired = false
+        if !panel.performKeyEquivalent(with: commandQ) { _ = bar.performKeyEquivalent(with: commandQ) }
+        guard !quit.fired, panel.isVisible else {
+            print("⌘Q reached the main menu while a link waited")
+            exit(1)
+        }
         guard case .ask(let second) = decide("https://example.com/second", LinkContext(source: nil, option: true),
             config, RoutingEnvironment(slackTeams: [:], profiles: [:])) else { fatalError() }
         picker.add(second)
@@ -36,4 +53,9 @@ struct PickerCheck {
         app.sendEvent(click)
         precondition(!panel.isVisible && picker.reopen.link(at: Date())?.text == second.text)
     }
+}
+
+@MainActor final class QuitProbe: NSObject {
+    var fired = false
+    @objc func fire() { fired = true }
 }

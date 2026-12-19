@@ -1,0 +1,68 @@
+import AppKit
+import SwiftUI
+import WendCore
+
+/// Render without registering a URL handler, launching an app or touching the user's configuration.
+@main
+struct SettingsCheck {
+    @MainActor static func main() throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = ConfigStore(url: root.appendingPathComponent("wend.json5"))
+        store.reload()
+        let report = DiscoveryReport(browsers: [
+            InstalledBrowser(bundleID: "com.google.Chrome", name: "Chrome", profiles: [
+                BrowserProfile(directory: "Default", name: "Personal", color: 0xFF995BDD),
+                BrowserProfile(directory: "Profile 2", name: "Acme", color: 0xFF3879EF)
+            ]),
+            InstalledBrowser(bundleID: "com.apple.Safari", name: "Safari", profiles: nil)
+        ])
+        let model = SettingsModel(store: store)
+        model.refresh(report)
+        try capture(SetupView(model: model, finish: {}), name: "setup", width: 460, height: 466)
+        var settings = model.settings
+        let target = settings.profiles.first { $0.name == "Acme" }!
+        settings.fallback = settings.profiles.last!.id
+        settings.ask = true
+        settings.rules = [UIRule(host: "github.com", target: target.id, folder: "/acme")]
+        for swatch in SettingsProfileEditor.palette {
+            settings.profiles[0].color = swatch.argb
+            _ = try Config.withoutFile(previousBrowser: nil).merging(settings)
+        }
+        guard model.save(settings) else { throw ConfigError([model.error ?? "Settings save failed"]) }
+        let rule = UIRule(host: "acme.io", target: target.id)
+        precondition(model.remember(rule, profile: target))
+        precondition(model.remember(rule, profile: target))
+        precondition(model.config.rules.count == 2)
+        precondition(!FileManager.default.fileExists(atPath: store.url.path))
+        let reopened = ConfigStore(url: store.url)
+        reopened.reload()
+        precondition(reopened.uiSettings.rules == model.settings.rules)
+        precondition(reopened.active(previousBrowser: nil).fallback == model.config.fallback)
+        for index in 0..<4 {
+            model.section = index
+            try capture(SettingsView(model: model), name: "settings-\(index)", width: 740, height: 520)
+        }
+        print("Setup, settings, save, reopen and duplicate checks passed")
+    }
+
+    @MainActor static func capture(_ content: some View, name: String, width: CGFloat, height: CGFloat) throws {
+        let view = NSHostingView(rootView: content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        window.setContentSize(NSSize(width: width, height: height))
+        for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            window.appearance = NSAppearance(named: appearance)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+            view.layoutSubtreeIfNeeded()
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("No bitmap") }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let url = URL(fileURLWithPath: "build/\(name)-\(theme).png")
+            try rep.representation(using: .png, properties: [:])!.write(to: url)
+        }
+    }
+}

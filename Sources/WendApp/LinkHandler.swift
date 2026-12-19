@@ -102,7 +102,7 @@ final class LinkHandler: NSObject {
             let delivery = await runner.deliver(link, to: target, config, environment)
             for line in delivery.logLines(link) { log.info("\(line, privacy: .public)") }
             if let notice = delivery.notice(naming: { name(of: $0, config) }) { notify(notice) }
-            if case .delivered(let id) = delivery.result { recent.record(link, target: name(of: id, config)) }
+            if case .delivered(let id) = delivery.result { recent.record(link, target: name(of: id, config), targetID: id) }
             if delivery.result == .needsPicker {
                 log.error("\(link.redacted, privacy: .public) → picker (handoff failed)")
                 var failed = origin
@@ -114,6 +114,7 @@ final class LinkHandler: NSObject {
 
     /// A config target by its display name; a browser picked from discovery by its app name.
     private func name(of id: String, _ config: Config) -> String {
+        if let profile = config.uiSettings.profiles.first(where: { $0.id == id }) { return profile.name }
         if id.hasPrefix("picked "), case .browser(let bundleID, nil)? = config.target(id)?.kind {
             return discovery.browsers.first { $0.bundleID == bundleID }?.name ?? bundleID
         }

@@ -22,14 +22,15 @@ spike of plan 1 (2026-12-16); its results are recorded under that step.
 4. **No URL is stored in full.** Logs, the unified log, the recent list and
    notifications carry scheme, host and rule name only. Path, query and
    fragment live only in memory (the picker, "Reopen last link") and are
-   never written anywhere.
+   never written as history. The owner can explicitly save a folder condition in a rule.
 5. **Read only what §6 names.** Browser `Local State` →
    `profile.info_cache[*].{name, profile_highlight_color}`; Slack
    `root-state.json` → `workspaces[*].{domain, id, name}`. Parsers decode
    only those fields. Never cookies, history, tabs or credentials.
-6. **Write only** `~/.config/wend/wend.json5`, and only through `wend init`
-   when the file does not exist yet, plus Wend's own `UserDefaults`. The app
-   never rewrites the config.
+6. **Write only** the manual `~/.config/wend/wend.json5` through `wend init`
+   when absent, Wend's own `UserDefaults`, and the separate app-managed
+   `rules.ui.json5` in that directory. Never rewrite the manual config.
+   Manual rules take priority. The app and CLI share the merged settings.
 7. **Processes start with an argument array**, never through a shell, and
    only with a URL that passed §3.1. The URL is the last argument, after
    `--`.
@@ -167,6 +168,21 @@ item shows the error. With no file at all, Wend works with
 }
 ```
 
+#### Settings managed by Wend
+
+The app writes `~/.config/wend/rules.ui.json5` atomically after validation.
+This file may exist on its own. When both files exist, manual rules run
+first, then UI rules in the displayed order. Explicit UI choices for
+fallback, unmatched behaviour and tracking override their manual defaults.
+A UI profile can style a manual target or add a new browser destination.
+The app never rewrites `wend.json5`. Save conflicts require a refresh.
+Only the owner's choices are written: a discovered profile is saved once
+it is edited, reordered or used by a rule, and a fallback once it is picked.
+When unmatched links follow the manual fallback, they follow a fallback
+picked in Settings. If the settings file cannot be merged at launch, the
+manual file routes alone and the menu shows the error.
+CLI commands use both files unless given a specific `--config` file.
+
 ### 4.2 Matching
 
 - A rule matches when every condition it names matches (AND); a list
@@ -302,8 +318,12 @@ background), one column 330 pt wide, height that fits the content.
   `⌘R rule`, `esc cancel`.
 - Keys: `1–9` hand off; `↑↓` + `Return`; typing filters (a "Filter" line
   appears above the rows and the keys renumber from 1); `⌘C` copies the
-  cleaned URL; `⌘R` copies a JSON5 rule for this host and the selected
-  target, ready to paste into the config; `Esc` cancels.
+  cleaned URL. `⌘R` or the row action opens a scope chooser for the host,
+  a confirmed first folder or a trusted source app. Save opens the link once.
+  A failed save keeps the link in the picker. `Esc` backs out or cancels.
+  When a rule of `wend.json5` already matches the link, the chooser says so
+  and offers no scope, because manual rules run first. A rule for a whole
+  host is placed below that host's folder and source rules.
 - Option held: the same picker, no extra marking.
 - Every handoff failed: an alert line above the header names what did not
   open it; the first row is "Copy link" (`⌘C`), then the targets.
@@ -319,12 +339,11 @@ Template glyph: the SF Symbol `arrow.triangle.branch`; a config error adds
 a red dot to it. A plain native menu:
 
 - Reopen last link, with the host at the right (only while one is kept)
-- Recent: a header and the last 5 as `host → target`, in memory only, not
-  clickable
-- Ask every time ›: For 15 minutes, For 1 hour, Stop asking; while active
-  the item shows the minutes left at the right
-- Open config · Set as default browser (only when Wend is not)
-- Open at login (`SMAppService`), with a checkmark
+- Recent: the last five hosts and destinations, in memory only. Selecting
+  one opens a rule draft. Nothing is saved until confirmed.
+- Show picker for all links ›: For 15 minutes, For 1 hour, Resume automatic routing.
+  While active the item shows the minutes left at the right.
+- Settings… (`⌘,`)
 - Quit Wend (`⌘Q`)
 
 On a config error the menu starts with a red line `Config error:
@@ -333,7 +352,14 @@ in grey, then Open config; the rest follows unchanged.
 
 ### 7.3 Settings window
 
-Not in plan 1. The config file and the `wend` CLI cover it.
+Plan 2 follows `mockups/wend-02.html`. Persist only explicit rule conditions, never an incoming URL. A folder condition requires explicit confirmation without query or fragment.
+
+General contains default browser, login, fallback and tracking settings.
+Browsers controls names, visibility, order and profile colours. Rules shows
+manual rules read-only, editable UI rules, overlap warnings and a local
+tester. Advanced keeps diagnostics collapsed. First launch without existing
+configuration offers setup and a sample that never opens a real link.
+Existing users can run setup from General.
 
 ## 8. CLI
 
@@ -362,13 +388,12 @@ SwiftPM, no Xcode project, no dependencies. `WendCore` (library), `wend`
 Source releases on GitHub and `ndmik-dev/homebrew-tap` build and sign locally
 with an ad-hoc identity. No prebuilt or notarized download.
 
-## 10. Later (plan 2+)
+## 10. Later
 
 - Calendar: EventKit lookup of the event holding a meeting URL, rules by
   calendar or account, "Next meeting → Join in …" in the menu.
-- Settings window with a rules list and a live tester; learned rules.
 - Zoom, Figma, Linear, Notion rewrites.
 - Zen, Firefox (`profiles.ini`), Orion, Safari profiles.
 - Browser extension (Native Messaging) for links clicked inside a browser.
 - Focus filters, a hotkey to route the clipboard URL.
-- Developer ID, notarization, Sparkle, Homebrew tap.
+- Developer ID, notarization, Sparkle.

@@ -62,6 +62,11 @@ public enum Route: Sendable, Equatable {
     case ask(PendingLink)
     case handoff(Link, target: String, evaluation: Evaluation)
 
+    /// A generated rule name can include a folder chosen in the picker.
+    private static func loggedRule(_ name: String) -> String {
+        name.contains(where: { "/?#".contains($0) }) ? "rule match" : "rule \"\(name)\""
+    }
+
     /// Scheme, host, rule and target only (hard rule 4).
     public var logLine: String {
         switch self {
@@ -73,7 +78,7 @@ public enum Route: Sendable, Equatable {
                 return "picker"
             }
             let why = switch pending.reason {
-            case .rule(let name): "rule \"\(name)\""
+            case .rule(let name): Self.loggedRule(name)
             case .unmatched: "no rule"
             case .option: "Option held"
             case .invalid(let reason): "\(reason)"
@@ -82,7 +87,7 @@ public enum Route: Sendable, Equatable {
             }
             return "\(link.redacted) → picker (\(why))"
         case .handoff(let link, let target, let evaluation):
-            let rule = evaluation.decidingRule.map { "rule \"\(evaluation.reports[$0].name)\"" } ?? "no rule"
+            let rule = evaluation.decidingRule.map { Self.loggedRule(evaluation.reports[$0].name) } ?? "no rule"
             return "\(link.redacted) → \(target) (\(rule))"
         }
     }

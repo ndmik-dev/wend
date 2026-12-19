@@ -24,7 +24,8 @@ public struct CLIResult: Sendable, Equatable {
     public var code: Int32 = 0
 }
 
-/// `wend`, SPEC §8. Hands nothing off and writes nothing but `wend init`'s file.
+/// `wend`, SPEC §8. Hands nothing off and writes nothing but `wend init`'s file. Reads `rules.ui.json5` next to
+/// the default config, never next to an explicit `--config`.
 public enum CLI {
     static let usage = """
         usage: wend test <url> [--from <bundle-id>] [--mod shift|command|control] [--config <path>] [--json]
@@ -113,14 +114,19 @@ public enum CLI {
 
     static func loadConfig(_ path: String?, _ environment: CLIEnvironment) throws(ConfigError) -> Loaded {
         let url = path.map { URL(fileURLWithPath: $0) } ?? environment.paths.config
-        let store = ConfigStore(url: url)
+        let store = store(path, environment)
         switch store.reload() {
-        case .loaded(let config): return .file(config, url)
+        case .loaded: return .file(store.active(previousBrowser: environment.previousBrowser), url)
         case .invalid(let error, _): throw error
         case .missing:
             if path != nil { throw ConfigError(["no config at \(url.path)"]) }
             return .none(Config.withoutFile(previousBrowser: environment.previousBrowser))
         }
+    }
+
+    static func store(_ path: String?, _ environment: CLIEnvironment) -> ConfigStore {
+        guard let path else { return ConfigStore(url: environment.paths.config) }
+        return ConfigStore(url: URL(fileURLWithPath: path), uiURL: nil)
     }
 
     // MARK: test, explain
@@ -297,11 +303,14 @@ public enum CLI {
         let url = options.config.map { URL(fileURLWithPath: $0) } ?? environment.paths.config
         struct Report: Encodable {
             var path: String
+            var settings: String?
             var valid: Bool
             var errors: [String]
         }
-        var report = Report(path: url.path, valid: true, errors: [])
-        switch ConfigStore(url: url).reload() {
+        let store = store(options.config, environment)
+        let settings = store.uiURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0.path : nil }
+        var report = Report(path: url.path, settings: settings, valid: true, errors: [])
+        switch store.reload() {
         case .loaded: break
         case .missing: report.errors = ["no config at \(url.path)"]
         case .invalid(let error, _): report.errors = error.messages
@@ -309,7 +318,10 @@ public enum CLI {
         report.valid = report.errors.isEmpty
         let code: Int32 = report.valid ? 0 : 1
         if options.json { return CLIResult(stdout: json(report), code: code) }
-        if report.valid { return CLIResult(stdout: "ok: \(url.path)\n") }
+        if report.valid {
+            let files = [url.path].filter { FileManager.default.fileExists(atPath: $0) } + [settings].compactMap { $0 }
+            return CLIResult(stdout: files.map { "ok: \($0)\n" }.joined())
+        }
         return CLIResult(stderr: report.errors.map { $0 + "\n" }.joined(), code: code)
     }
 

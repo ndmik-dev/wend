@@ -30,8 +30,10 @@ public struct PickerState: Sendable, Equatable {
     public let config: Config
     public let rows: [PickerRow]
     public let alert: String?
-    public private(set) var filter = ""
-    public private(set) var selection = 0
+    public internal(set) var filter = ""
+    public internal(set) var selection = 0
+    /// Set while the owner chooses what a new rule covers (`⌘R` or a row's "Always…").
+    public internal(set) var ruleDraft: RuleDraft?
 
     /// `appNames`: bundle id → the app's display name, for target details. After a failed handoff
     /// (`PickerReason.handoffFailed`) the failed targets are left out of the rows and named in the alert.
@@ -56,7 +58,9 @@ public struct PickerState: Sendable, Equatable {
         if let evaluation = pending.evaluation {
             for index in evaluation.matches where config.rules.indices.contains(index)
                 && config.rules[index].name == evaluation.reports[index].name {
-                if case .target(let id) = config.rules[index].open { add(id) }
+                if case .target(let id) = config.rules[index].open {
+                    add(id)
+                }
             }
         }
         add(config.fallback)
@@ -80,6 +84,7 @@ public struct PickerState: Sendable, Equatable {
             }
             built.append(PickerRow(action: .browser(browser.bundleID), name: browser.name, bundleID: browser.bundleID))
         }
+        built = Self.present(built, suggested: suggested, config)
 
         if failed.isEmpty {
             rows = built
@@ -122,18 +127,26 @@ public struct PickerState: Sendable, Equatable {
     }
 
     public mutating func type(_ text: String) {
+        guard ruleDraft == nil else { return }
         filter += text
         selection = 0
     }
 
     public mutating func deleteBackward() {
-        guard !filter.isEmpty else { return }
+        guard ruleDraft == nil, !filter.isEmpty else { return }
         filter.removeLast()
         selection = 0
     }
 
     public mutating func moveSelection(_ delta: Int) {
+        guard ruleDraft == nil else { return }
         selection = max(0, min(visible.count - 1, selection + delta))
+    }
+
+    /// The pointer moved over a visible row.
+    public mutating func select(_ index: Int) {
+        guard ruleDraft == nil, visible.indices.contains(index) else { return }
+        selection = index
     }
 
     /// `⌘R`: a JSON5 rule for this host and the row, ready to paste into `rules` (and `targets`).
@@ -152,6 +165,46 @@ public struct PickerState: Sendable, Equatable {
                 { name: \(quote(host)), host: \(quote(host)), open: \(quote(id)) },
                 """
         }
+    }
+
+    // MARK: Presentation (Settings › Browsers)
+
+    /// Hiding a profile affects only the picker. Keep all rows if hiding would leave no choice.
+    static func present(_ rows: [PickerRow], suggested: Int, _ config: Config) -> [PickerRow] {
+        let profiles = config.uiSettings.profiles
+        guard !profiles.isEmpty else { return rows }
+        func profileIndex(_ action: PickerRow.Action) -> Int? {
+            switch action {
+            case .target(let id): profiles.firstIndex { $0.id == id }
+            case .browser(let bundleID): config.discoveredProfileIndex(bundleID)
+            case .copy: nil
+            }
+        }
+        let styled = rows.map { row -> (row: PickerRow, index: Int?) in
+            let index = profileIndex(row.action)
+            var row = row
+            row.endsGroup = false
+            if let index {
+                let name = profiles[index].name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { row.name = name }
+                if let color = profiles[index].color { row.color = color }
+            }
+            return (row, index)
+        }
+        func shown(_ item: (row: PickerRow, index: Int?)) -> Bool {
+            return item.index.map { profiles[$0].visible } ?? true
+        }
+        let rest = styled.dropFirst(suggested).enumerated()
+            .sorted { ($0.element.index ?? Int.max, $0.offset) < ($1.element.index ?? Int.max, $1.offset) }
+            .map(\.element)
+        var head = styled.prefix(suggested).filter(shown).map(\.row)
+        var tail = rest.filter(shown).map(\.row)
+        if head.isEmpty, tail.isEmpty {
+            head = styled.prefix(suggested).map(\.row)
+            tail = rest.map(\.row)
+        }
+        if !head.isEmpty { head[head.count - 1].endsGroup = true }
+        return head + tail
     }
 
     // MARK: Text

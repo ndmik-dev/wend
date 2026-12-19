@@ -283,3 +283,58 @@ private func run(_ arguments: [String], _ paths: Paths, handlers: (String?, Stri
         #expect(run(["init", "--json"], paths).code == 64)
     }
 }
+
+@Suite struct CLISettingsFileTests {
+    private func sidecar(_ text: String, _ paths: Paths) throws {
+        try Data(text.utf8).write(to: ConfigStore.uiURL(next: paths.config))
+    }
+
+    @Test func testUsesManualThenSettingsRules() throws {
+        let paths = try home()
+        try sidecar(#"{ version: 1, rules: [{ host: "github.com", target: "northwind" }, { host: "kate.io", folder: "/docs", target: "northwind" }] }"#, paths)
+        let manual = run(["test", "https://github.com/acme-inc/repo"], paths)
+        #expect(manual.stdout.contains("rule      Acme GitHub\n"))
+        let ui = run(["test", "https://kate.io/docs/a"], paths)
+        #expect(ui.stdout.contains("rule      kate.io/docs\ntarget    northwind\n"))
+    }
+
+    @Test func explicitConfigIgnoresSettingsFile() throws {
+        let paths = try home()
+        try sidecar(#"{ version: 1, rules: [{ host: "kate.io", target: "northwind" }] }"#, paths)
+        let result = run(["test", "https://kate.io", "--config", paths.config.path], paths)
+        #expect(result.stdout.contains("rule      none\n"))
+        try sidecar("{", paths)
+        #expect(run(["validate", "--config", paths.config.path], paths).code == 0)
+    }
+
+    @Test func validateChecksBoth() throws {
+        let paths = try home()
+        try sidecar(#"{ version: 1, rules: [{ host: "kate.io", target: "nobody" }] }"#, paths)
+        let bad = run(["validate"], paths)
+        #expect(bad.code == 1)
+        #expect(bad.stderr == "rules.ui.json5 rules[0]: target \"nobody\" is not a target\n")
+        try sidecar(#"{ version: 1, rules: [{ host: "kate.io", target: "northwind" }] }"#, paths)
+        let good = run(["validate"], paths)
+        #expect(good.code == 0)
+        #expect(good.stdout == "ok: \(paths.config.path)\nok: \(ConfigStore.uiURL(next: paths.config).path)\n")
+    }
+
+    @Test func settingsOnly() throws {
+        let paths = try home(config: nil)
+        try FileManager.default.createDirectory(at: paths.config.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try sidecar(#"{ version: 1, profiles: [{ id: "kate", name: "Kate", bundleID: "com.google.Chrome", directory: "Default" }], rules: [{ host: "kate.io", target: "kate" }] }"#, paths)
+        let result = run(["test", "https://kate.io"], paths)
+        #expect(result.stdout.contains("target    kate\n"))
+        #expect(!result.stdout.contains("config    none"))
+        let validate = run(["validate"], paths)
+        #expect(validate.code == 0)
+        #expect(validate.stdout == "ok: \(ConfigStore.uiURL(next: paths.config).path)\n")
+        #expect(run(["doctor"], paths).stdout.contains("config    ok\n"))
+    }
+
+    @Test func doctorReportsSettingsError() throws {
+        let paths = try home()
+        try sidecar("{", paths)
+        #expect(run(["doctor"], paths).stdout.contains("config    rules.ui.json5 syntax:"))
+    }
+}

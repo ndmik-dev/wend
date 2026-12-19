@@ -19,7 +19,7 @@ extension Config {
         return config
     }
 
-    private static func describe(_ error: DecodingError, data: Data) -> String {
+    static func describe(_ error: DecodingError, data: Data) -> String {
         let labels = Labels(data)
         switch error {
         case .dataCorrupted(let context) where context.codingPath.isEmpty:
@@ -91,7 +91,7 @@ private struct RawKeys: CodingKey {
     init?(intValue: Int) { nil }
 }
 
-private extension Decoder {
+extension Decoder {
     /// A typo like `hots` would otherwise make a rule match everything (SPEC §4.1).
     func rejectUnknownKeys<Keys: CodingKey & CaseIterable>(_: Keys.Type) throws {
         let container = try container(keyedBy: RawKeys.self)
@@ -257,9 +257,7 @@ private extension RawConfig {
                 if raw.profile != nil, Discovery.chromiumDirectory(for: browser) == nil {
                     problems.append("\(label): \"profile\" works with Chrome and Helium only")
                 }
-                if let profile = raw.profile,
-                   profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || profile == "." || profile == ".."
-                    || profile.contains("/") || profile.contains("\0") {
+                if let profile = raw.profile, !Target.isDirectoryName(profile) {
                     problems.append("\(label): profile must be a directory name")
                 }
                 // NSRunningApplication matches bundle identifiers case-sensitively.
@@ -366,6 +364,13 @@ private extension RawRule {
         guard problems.count == before else { return nil }
         return Rule(name: name, host: host, path: path, query: query, from: from, sourceConfidence: confidence,
                     modifiers: keys, open: Open(open))
+    }
+}
+
+extension Target {
+    static func isDirectoryName(_ name: String) -> Bool {
+        !(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name == "." || name == ".."
+          || name.contains("/") || name.contains("\0"))
     }
 }
 
