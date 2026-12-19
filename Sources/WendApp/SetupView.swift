@@ -62,7 +62,7 @@ struct SetupView: View {
                     else { Button("Set as default…") { model.setDefault() } }
                 }
                 Divider()
-                Toggle("Open at login", isOn: Binding(get: { model.login }, set: model.setLogin)).toggleStyle(.switch)
+                Toggle("Open at login", isOn: Binding(get: { model.login }, set: { model.setLogin($0) })).toggleStyle(.switch)
                 Spacer()
             default:
                 if let choice {
