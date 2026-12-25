@@ -76,6 +76,31 @@ public struct DiscoveryReport: Sendable, Equatable {
     }
 }
 
+/// A Chromium browser whose profiles could not be read, so the picker cannot offer them.
+public struct ProfileProblem: Sendable, Equatable {
+    /// `Google Chrome profiles: Local State cannot be read (Operation not permitted)`.
+    public var text: String
+    /// What the owner can do about it.
+    public var advice: String
+}
+
+extension DiscoveryReport {
+    /// The part of `problems` that setup and Settings show: Slack not being installed is not one.
+    public var profileProblems: [ProfileProblem] {
+        browsers.compactMap { browser in
+            guard browser.profiles == nil, let text = problems.first(where: { $0.hasPrefix("\(browser.name) profiles:") }) else { return nil }
+            let advice = if text.hasSuffix("not found") {
+                "Open \(browser.name) once, then open Settings again."
+            } else if text.contains("cannot be read") {
+                "Write its profiles in wend.json5 by hand, or give Wend Full Disk Access in System Settings."
+            } else {
+                "Write its profiles in wend.json5 by hand."
+            }
+            return ProfileProblem(text: text, advice: advice)
+        }
+    }
+}
+
 public enum Discovery {
     public static let maxSize = 8 << 20
 

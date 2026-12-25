@@ -24,4 +24,14 @@ Rules run from top to bottom. Wend reads manual rules from `~/.config/wend/wend.
 
 ## Missing a profile?
 
-Check **Settings → Browsers** for hidden profiles. Run `wend doctor` to check discovery. If macOS denies access, you can [configure a profile directory](SPEC.md#61-browsers-and-profiles) manually. Keep diagnostic output private.
+Check **Settings → Browsers** for hidden profiles. If macOS blocks a browser's profile list, the reason is shown there and in setup. Recent macOS does this for Chrome.
+
+You can still use the profiles. Open `chrome://version` in the profile you want and note the last part of **Profile Path**, such as `Profile 2`. Run `wend init` if you have no config file, then add a target to `~/.config/wend/wend.json5`:
+
+```json5
+{ id: "acme", browser: "com.google.Chrome", profile: "Profile 2" },
+```
+
+It appears in the picker and in Settings. Full Disk Access also unblocks discovery, but macOS drops it with each update of Wend.
+
+Run `wend doctor` for details. Keep its output private.

@@ -11,7 +11,8 @@ spike of plan 1 (2026-12-16); its results are recorded under that step.
    the picker drops it, and even then it stays reopenable (§7.1). If a
    handoff fails (§5.4), Wend hands the URL to the fallback browser (§4.1)
    and says so in a notification; if that fails too, the picker opens with
-   the URL and a Copy action. Wend guarantees the handoff, not what the
+   the URL and a Copy action. If a target may already have the link (§5.4),
+   nothing else opens it and the picker asks the owner. Wend guarantees the handoff, not what the
    receiving app does with it.
 2. **Never open a link in Wend itself.** The fallback browser and every
    target are checked against Wend's own bundle id, and `else` chains
@@ -48,6 +49,7 @@ GURL Apple Event
 → rules: Option held → picker; else first match wins (§4)
 → target: rewrite, then hand off (§5)
 → on failure: else chain, then fallback, then picker (§1.1)
+→ not confirmed: picker, no other target (§5.4)
 ```
 
 The same pipeline, without the Apple Event and the handoff, runs in
@@ -67,6 +69,12 @@ AppKit dependency.
   control characters, at most 32 KB. Host normalised: lowercase, IDNA to
   ASCII, no trailing dot. Userinfo (`user@host`) is kept but never used for
   matching.
+- What is handed off is the received link with only the characters a URL
+  cannot hold percent-encoded, in the path, query and fragment alike.
+  Escapes stay as received (`/про/%2F` keeps its `%2F`), a `%` that starts
+  no escape becomes `%25`, and a valid link does not change. Rules match
+  this same path (§4.2). A Chromium profile gets the text as received and
+  encodes it itself.
 - Registration: `http` and `https` in `CFBundleURLTypes` (role `Viewer`);
   enough to become default. An ad-hoc signed Wend is not listed in System
   Settings → Default web browser, with or without a `public.html` document
@@ -162,7 +170,7 @@ item shows the error. With no file at all, Wend works with
     { name: "Slack", host: "*.slack.com", open: "slack" },
     { name: "Acme tools", host: ["*.acme.atlassian.net", "gitlab.acme.io"], open: "acme" },
     { name: "Acme GitHub", host: "github.com", path: "/acme-inc/**", open: "acme" },
-    { name: "Meet", host: "meet.google.com", open: "ask" },  // calendar rules: plan 2
+    { name: "Meet", host: "meet.google.com", open: "ask" },
     { name: "Local dev", host: ["localhost", "127.0.0.1"], open: "helium" },
   ],
 }
@@ -194,9 +202,13 @@ CLI commands use both files unless given a specific `--config` file.
   `example.com.evil.io` do not match); an IPv6 literal in brackets
   (`[::1]`). Compared after §3.1 normalisation.
 - `path`: glob, `*` within one segment, `**` across segments; `/x/**` also
-  matches `/x`. Compared on the percent-encoded path after resolving dot
-  segments as browsers do (`/acme/../northwind` is `/northwind`; `%2e`
-  counts as `.`). `query`: `key` or `key=value` present, compared on
+  matches `/x`. Compared after resolving dot segments as browsers do
+  (`/acme/../northwind` is `/northwind`; `%2e` counts as `.`), with the
+  rule and the link in one spelling: non-ASCII and other characters a path
+  cannot hold are percent-encoded, hex digits are uppercase, and encoded
+  unreserved characters are decoded. So `/проєкт/**`, `/%7Ekate` and
+  `/%d0%bf` match `/%D0%BF%D1%80…`, `/~kate` and `/%D0%BF`. `%2F` stays
+  encoded and is not a segment boundary; case matters. `query`: `key` or `key=value` present, compared on
   percent-encoded items.
 - `from`: source bundle id (§3.2). `sourceConfidence`: `"high"` (default)
   or `"any"`. `modifiers`: `shift`, `command`, `control`.
@@ -211,9 +223,9 @@ CLI commands use both files unless given a specific `--config` file.
 
 Before matching, remove `utm_*`, `fbclid`, `gclid`, `dclid`, `msclkid`,
 `mc_eid`, `igshid`, and `si` on `youtube.com`, `youtu.be` and
-`open.spotify.com`. Work on the percent-encoded query
-(`percentEncodedQueryItems`), so `%2B` stays `%2B`. Never touch any other
-parameter, their order, or the fragment. Off with `clean.tracking: false`.
+`open.spotify.com`. Edit the received text itself (from the first `?` to
+the `#`), not decoded query items, so `%2B` stays `%2B`. Never touch any
+other parameter, their order, or the fragment. Off with `clean.tracking: false`.
 
 ### 5.2 Kinds
 
@@ -251,15 +263,20 @@ otherwise creates a new empty profile with its own window.
   number) and anything else → `else`, as is any `t.me` link with a query
   or fragment (`?start=` for bots, `?comment=`), which `tg://` would drop.
   Telegram Desktop recognises every form above.
-- Zoom, Figma, Linear, Notion: plan 2.
+- Zoom, Figma, Linear, Notion: not yet (§10).
 
 ### 5.4 Handoff result
 
 - `NSWorkspace` calls: success is the completion handler without error.
 - `posix_spawn` to a running Chromium: success is exit status 0 within 5 s;
-  a non-zero status, a timeout, or a spawn error is a failure. The child is
-  always reaped; on timeout it is left running (it may be the browser
-  itself, if it was not running after all) and the failure is reported.
+  a non-zero status, a signal or a spawn error is a failure.
+- A child still alive after 5 s is neither: it may be the browser itself,
+  if it was not running after all, or it may hang. The result is
+  uncertain. The child is left running and is always reaped once it exits.
+- An uncertain result stops the chain: no `else`, no fallback, since they
+  could open the link a second time. The link opens in the picker, which
+  names the target that may have it (§7.1), so the owner can check, try it
+  again, pick another or copy it. It is not added to Recent.
 - A failure walks `else`, then the fallback, then the picker (§1.1). The
   chain adds no deadline of its own: a late `NSWorkspace` answer must never
   open the link a second time.
@@ -281,7 +298,8 @@ otherwise creates a new empty profile with its own window.
   `net.imput.helium`.
 - Chrome's `Local State` returns `EPERM` to an unprivileged process on macOS
   27.2.1 (verified 2026-12-15; Helium's reads fine). Then the profile is
-  written by hand in the config and `wend doctor` says why. Full Disk Access
+  written by hand in the config. Setup, Settings → Browsers and
+  `wend doctor` show the reason and what to do. Full Disk Access
   fixes it, but for the ad-hoc signed build the grant is lost on every
   rebuild (the CDHash changes). Wend never requires it.
 
@@ -325,9 +343,15 @@ background), one column 330 pt wide, height that fits the content.
   When a rule of `wend.json5` already matches the link, the chooser says so
   and offers no scope, because manual rules run first. A rule for a whole
   host is placed below that host's folder and source rules.
+- `⌘C` and `⌘R` follow the letter the layout gives with ⌘ held, so they
+  work on Cyrillic layouts and move with Dvorak and Colemak. Only when that
+  is not a Latin letter does the physical key (C, R) decide.
 - Option held: the same picker, no extra marking.
 - Every handoff failed: an alert line above the header names what did not
   open it; the first row is "Copy link" (`⌘C`), then the targets.
+- A handoff not confirmed (§5.4): an alert line says which target may have
+  opened it and to check there first; the first row is "Copy link", then
+  that target, even when it is hidden, then the others.
 - Not a valid link (§3.1): an alert line with the reason, the received text
   as the header, and "Copy link" as the only row.
 - Losing focus keeps the picker open. Esc or a click outside cancels without a handoff. The URL stays in memory as
@@ -356,7 +380,9 @@ in grey, then Open config; the rest follows unchanged.
 Plan 2 follows `mockups/wend-02.html`. Persist only explicit rule conditions, never an incoming URL. A folder condition requires explicit confirmation without query or fragment.
 
 General contains default browser, login, fallback and tracking settings.
-Browsers controls names, visibility, order and profile colours. Rules shows
+Browsers controls names, visibility, order and profile colours. When a
+browser's profiles could not be read (§6.1), Browsers and the first setup
+step name the browser, the reason and what to do. Rules shows
 manual rules read-only, editable UI rules, overlap warnings and a local
 tester. Advanced keeps diagnostics collapsed. First launch without existing
 configuration offers setup and a sample that never opens a real link.
@@ -378,7 +404,9 @@ into `~/.local/bin`.
 - `wend profiles` → discovered browsers, profiles and Slack workspaces.
 - `wend doctor` → default handler for both schemes and the stored previous
   one, access to §6 sources, config validity.
-- `wend init` → writes a starter config if none exists (hard rule 6).
+- `wend init` → writes a starter config if none exists (hard rule 6), with
+  Slack and Telegram as commented targets and rules: setup and Settings
+  list browsers only, so app targets are written by hand.
 - `--json` on every command except `init`.
 
 ## 9. Packaging

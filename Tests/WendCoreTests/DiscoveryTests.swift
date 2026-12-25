@@ -132,6 +132,22 @@ private struct FakeLookup: BrowserLookup {
         ])
     }
 
+    @Test func profileProblemsSayWhatToDo() {
+        func report(_ reason: String) -> DiscoveryReport {
+            DiscoveryReport(browsers: [
+                InstalledBrowser(bundleID: "com.google.Chrome", name: "Google Chrome", profiles: nil),
+                InstalledBrowser(bundleID: "net.imput.helium", name: "Helium", profiles: [BrowserProfile(directory: "Default", name: "Kate")]),
+                InstalledBrowser(bundleID: "com.apple.Safari", name: "Safari", profiles: nil),
+            ], problems: ["Google Chrome profiles: Local State \(reason)", "Slack workspaces: root-state.json not found"])
+        }
+        let denied = report("cannot be read (Operation not permitted)").profileProblems
+        #expect(denied.map(\.text) == ["Google Chrome profiles: Local State cannot be read (Operation not permitted)"])
+        #expect(denied.map(\.advice) == ["Write its profiles in wend.json5 by hand, or give Wend Full Disk Access in System Settings."])
+        #expect(report("not found").profileProblems.map(\.advice) == ["Open Google Chrome once, then open Settings again."])
+        #expect(report("is not valid JSON").profileProblems.map(\.advice) == ["Write its profiles in wend.json5 by hand."])
+        #expect(DiscoveryReport(browsers: report("").browsers).profileProblems.isEmpty)
+    }
+
     @Test func unreadableTruncatedAndHugeFiles() throws {
         let paths = try temporaryPaths()
         try put(Data("{ \"profile\": {".utf8), "Google/Chrome/Local State", paths)

@@ -2,6 +2,7 @@ import Foundation
 
 /// `posix_spawn` for a running Chromium (SPEC §5.2, §5.4): an argument array, never a shell; default signal
 /// handling, an empty mask and `/dev/null` for stdio in the child; success is exit status 0 within `timeout`.
+/// A child still alive then may be the browser itself, now showing the link: that is `uncertain`, not a failure.
 public enum Spawn {
     private static let poll = Duration.milliseconds(10)
 
@@ -19,7 +20,7 @@ public enum Spawn {
             if waited == -1, errno != EINTR { return .failure("wait failed: \(String(cString: strerror(errno)))") }
             if ContinuousClock.now >= deadline {
                 reapLater(pid)
-                return .failure("no exit within \(seconds(timeout)) s")
+                return .uncertain("no exit within \(seconds(timeout)) s")
             }
             try? await Task.sleep(for: poll)
         }
@@ -62,7 +63,7 @@ public enum Spawn {
         return .failure("signal \(signal)")
     }
 
-    /// The child is always reaped, also after the timeout was reported.
+    /// The child is always reaped, also after the timeout: it may live as long as the browser.
     private static func reapLater(_ pid: pid_t) {
         Task.detached {
             while true {

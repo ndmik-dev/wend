@@ -184,6 +184,38 @@ private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.act
         #expect(picker(link, failed: ["acme", "kate", "helium"]).alert == "Acme, Kate and Helium did not open it. Pick another or copy it.")
     }
 
+    @Test func uncertainHandoffKeepsItsTargetToTryAgain() {
+        var link = pending("https://jira.acme.io/x", option: true)
+        link.reason = .handoffUncertain("northwind", failed: [])
+        let state = PickerState(link, config: config, discovery: discovery, appNames: names)
+        #expect(state.alert == "Northwind may have opened it. Check there before you open it again.")
+        // Return on the first row copies, so it cannot open the link twice by accident.
+        #expect(state.selected?.action == .copy)
+        #expect(state.row(forKey: 1)?.action == .target("northwind"))
+        #expect(state.row(forKey: 2)?.action == .target("acme"))
+        #expect(actions(state.rows).filter { $0 == .target("northwind") }.count == 1)
+    }
+
+    @Test func uncertainHandoffAfterAFailureNamesBoth() {
+        var link = pending("https://jira.acme.io/x", option: true)
+        link.reason = .handoffUncertain("acme", failed: ["slack"])
+        let state = PickerState(link, config: config, discovery: discovery, appNames: names)
+        #expect(state.alert == "Slack did not open it. Acme may have opened it. Check there before you open it again.")
+        #expect(!actions(state.rows).contains(.target("slack")))
+    }
+
+    @Test func uncertainTargetShowsUnderItsOwnNameEvenWhenHidden() throws {
+        let styled = try config.merging(UISettings(profiles: [
+            UIProfile(id: "acme", name: "Acme Work", bundleID: chrome, directory: "Profile 2", visible: false),
+        ]))
+        var link = pending("https://jira.acme.io/x", option: true)
+        #expect(!actions(PickerState(link, config: styled, discovery: discovery, appNames: names).rows).contains(.target("acme")))
+        link.reason = .handoffUncertain("acme", failed: [])
+        let state = PickerState(link, config: styled, discovery: discovery, appNames: names)
+        #expect(state.row(forKey: 1)?.name == "Acme Work")
+        #expect(state.alert == "Acme Work may have opened it. Check there before you open it again.")
+    }
+
     @Test func ruleSnippetForATarget() {
         let state = picker(pending("https://jira.acme.io/x", option: true))
         #expect(state.ruleSnippet(for: state.rows[0]) == "{ name: \"jira.acme.io\", host: \"jira.acme.io\", open: \"acme\" },")

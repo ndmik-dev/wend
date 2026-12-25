@@ -66,6 +66,23 @@ struct PickerCheck {
         let enter = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: panel.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
             isARepeat: false, keyCode: 36)!
+        // A Cyrillic layout: "r" with ⌘ held, "к" without it. If ⌘R did nothing, 1 would open the link.
+        let cyrillicR = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "r", charactersIgnoringModifiers: "к",
+            isARepeat: false, keyCode: 15)!
+        let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: 53)!
+        precondition(panel.performKeyEquivalent(with: cyrillicR))
+        panel.sendEvent(key)
+        guard attempts == 0, panel.isVisible, chosen == [link.text] else {
+            print("⌘R did nothing on a Cyrillic layout")
+            exit(1)
+        }
+        // Out of the folder confirmation, then out of the draft.
+        panel.sendEvent(escape)
+        panel.sendEvent(escape)
+        precondition(panel.isVisible)
         precondition(panel.performKeyEquivalent(with: commandR))
         panel.sendEvent(key)
         precondition(attempts == 0 && panel.isVisible)

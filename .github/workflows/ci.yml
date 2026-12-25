@@ -19,4 +19,5 @@ jobs:
       - run: swift build
       - run: swift test
       - run: Scripts/check-settings.sh
+      - run: Scripts/check-picker.sh
       - run: Scripts/bundle.sh

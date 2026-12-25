@@ -176,6 +176,26 @@ struct SettingsErrorLine: View {
     }
 }
 
+/// Browsers whose profiles are missing from the list, and what to do (SPEC §6.1).
+struct ProfileProblemLines: View {
+    let problems: [ProfileProblem]
+
+    var body: some View {
+        ForEach(problems, id: \.text) { problem in
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(problem.text)
+                    Text(problem.advice).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            // Not `fixedSize`: measured at a narrow width, the wrapped text would stretch the page past its window.
+            .font(.callout).lineLimit(3).layoutPriority(1)
+        }
+    }
+}
+
 /// The app icon in a tinted well of the profile colour, as in the picker.
 struct SettingsWell: View {
     let icons: IconCache

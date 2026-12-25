@@ -36,12 +36,18 @@ public struct PickerState: Sendable, Equatable {
     public internal(set) var ruleDraft: RuleDraft?
 
     /// `appNames`: bundle id → the app's display name, for target details. After a failed handoff
-    /// (`PickerReason.handoffFailed`) the failed targets are left out of the rows and named in the alert.
+    /// (`PickerReason.handoffFailed`) the failed targets are left out of the rows and named in the alert; one that
+    /// may have the link (`handoffUncertain`) comes first, even when hidden, so the owner can always try it again.
     public init(_ pending: PendingLink, config: Config, discovery: DiscoveryReport, appNames: [String: String]) {
         self.pending = pending
         self.config = config
         var failed: [String] = []
-        if case .handoffFailed(let ids) = pending.reason { failed = ids }
+        var uncertain: String?
+        switch pending.reason {
+        case .handoffFailed(let ids): failed = ids
+        case .handoffUncertain(let id, let ids): (uncertain, failed) = (id, ids)
+        default: break
+        }
         let names = Dictionary(appNames.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
         if case .invalid(let reason) = pending.reason {
             rows = [PickerRow(action: .copy, name: "Copy link")]
@@ -53,6 +59,7 @@ public struct PickerState: Sendable, Equatable {
         func add(_ id: String) {
             if !ids.contains(id), !failed.contains(id), config.target(id) != nil { ids.append(id) }
         }
+        if let uncertain { add(uncertain) }
         // The evaluation may come from a config that was reloaded since: a rule counts only if it is still
         // at its index under the same name.
         if let evaluation = pending.evaluation {
@@ -94,14 +101,20 @@ public struct PickerState: Sendable, Equatable {
             }
             built.append(PickerRow(action: .browser(browser.bundleID), name: browser.name, bundleID: browser.bundleID))
         }
-        built = Self.present(built, suggested: suggested, config)
+        built = Self.present(built, suggested: suggested, config, keeping: uncertain)
 
-        if failed.isEmpty {
+        if failed.isEmpty, uncertain == nil {
             rows = built
             alert = nil
         } else {
             rows = [PickerRow(action: .copy, name: "Copy link")] + built
-            alert = "\(Self.list(failed.map { failedNames[$0] ?? Target.displayName($0) })) did not open it. Pick another or copy it."
+            let lost = Self.list(failed.map { failedNames[$0] ?? Target.displayName($0) }) + " did not open it. "
+            if let uncertain {
+                let name = built.first { $0.action == .target(uncertain) }?.name ?? Target.displayName(uncertain)
+                alert = (failed.isEmpty ? "" : lost) + "\(name) may have opened it. Check there before you open it again."
+            } else {
+                alert = lost + "Pick another or copy it."
+            }
         }
     }
 
@@ -179,8 +192,9 @@ public struct PickerState: Sendable, Equatable {
 
     // MARK: Presentation (Settings › Browsers)
 
-    /// Hiding a profile affects only the picker. Keep all rows if hiding would leave no choice.
-    static func present(_ rows: [PickerRow], suggested: Int, _ config: Config) -> [PickerRow] {
+    /// Hiding a profile affects only the picker. Keep all rows if hiding would leave no choice, and always the
+    /// target `kept`.
+    static func present(_ rows: [PickerRow], suggested: Int, _ config: Config, keeping kept: String? = nil) -> [PickerRow] {
         let profiles = config.uiSettings.profiles
         guard !profiles.isEmpty else { return rows }
         func profileIndex(_ action: PickerRow.Action) -> Int? {
@@ -202,7 +216,7 @@ public struct PickerState: Sendable, Equatable {
             return (row, index)
         }
         func shown(_ item: (row: PickerRow, index: Int?)) -> Bool {
-            return item.index.map { profiles[$0].visible } ?? true
+            return item.index.map { profiles[$0].visible || profiles[$0].id == kept } ?? true
         }
         let rest = styled.dropFirst(suggested).enumerated()
             .sorted { ($0.element.index ?? Int.max, $0.offset) < ($1.element.index ?? Int.max, $1.offset) }

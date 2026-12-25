@@ -128,6 +128,20 @@ private func write(_ text: String, _ paths: Paths) throws {
         #expect(!config.targets.contains { $0.bundleID == "dev.ndmik.wend" })
     }
 
+    /// The commented Slack and Telegram lines work as soon as they are uncommented.
+    @Test func commentedAppTargetsAreValid() throws {
+        let text = StarterConfig.text(browsers: [helium], previousDefault: nil)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.replacingOccurrences(of: "// {", with: "{") }.joined(separator: "\n")
+        let config = try Config.parse(Data(text.utf8))
+        #expect(config.target("slack")?.kind == .app(bundleID: "com.tinyspeck.slackmacgap", rewrite: .slack))
+        #expect(config.target("telegram")?.kind == .app(bundleID: "com.tdesktop.Telegram", rewrite: .telegram))
+        let environment = RoutingEnvironment(slackTeams: [:], profiles: [:])
+        for (link, target) in [("https://acme.slack.com/archives/C0ACME00001", "slack"), ("https://t.me/acme_news", "telegram")] {
+            guard case .handoff(_, target, _) = decide(link, LinkContext(), config, environment) else { Issue.record("\(link)"); continue }
+        }
+    }
+
     @Test func profilesBecomeTargetsWithUniqueIds() throws {
         let config = try Config.parse(Data(StarterConfig.text(browsers: [chrome, helium], previousDefault: nil).utf8))
         #expect(config.targets.map(\.id) == ["google-chrome", "google-chrome-kate", "google-chrome-acme-work",

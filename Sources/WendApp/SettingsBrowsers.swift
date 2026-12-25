@@ -15,6 +15,7 @@ struct SettingsBrowsers: View {
                     .onMove { from, to in saveChange(model) { $0.profiles.move(fromOffsets: from, toOffset: to) } }
             }
             .listStyle(.bordered(alternatesRowBackgrounds: false))
+            ProfileProblemLines(problems: model.discovery.profileProblems)
             Text("Display names only change in Wend.").font(.footnote).foregroundStyle(.secondary)
             if let error = model.error { SettingsErrorLine(text: error) }
         }

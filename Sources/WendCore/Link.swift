@@ -4,15 +4,18 @@ import Foundation
 public struct Link: Sendable, Equatable {
     public static let maxLength = 32 << 10
 
-    /// The URL as received (and, after `cleaned()`, without tracking parameters); this is what is handed off.
+    /// The URL as received (and, after `cleaned()`, without tracking parameters).
     public let text: String
+    /// `text` with only the characters a URL cannot hold encoded; its escapes stay as received.
     public let url: URL
     /// Lowercased.
     public let scheme: String
     /// Lowercased, IDNA ASCII, no trailing dot; never includes userinfo or port. Only this is matched.
     public let host: String
-    /// Percent-encoded, with dot segments resolved as browsers do (`/a/../b` → `/b`); only for matching.
+    /// In the form of `canonicalPath`, with dot segments resolved as browsers do (`/a/../b` → `/b`); only for matching.
     public let path: String
+    /// `path` with the escapes as received: a rewrite takes only ids spelled plainly (SPEC §5.3).
+    let receivedPath: String
     /// Percent-encoded, as received.
     public let query: String?
 
@@ -29,9 +32,11 @@ public struct Link: Sendable, Equatable {
         guard scheme == "http" || scheme == "https" else { return .failure(.notHTTP(scheme)) }
         guard let decoded = components.host, !decoded.isEmpty else { return .failure(.noHost) }
         guard let host = normalise(host: decoded) else { return .failure(.badHost) }
-        guard let url = URL(string: text) else { return .failure(.unparsable) }
+        let parts = Parts(text)
+        guard let url = URL(string: parts.encoded) else { return .failure(.unparsable) }
         return .success(Link(text: text, url: url, scheme: scheme, host: host,
-                             path: removeDotSegments(components.percentEncodedPath), query: queryRange(text).map { String(text[$0]) }))
+                             path: removeDotSegments(canonicalPath(parts.path)), receivedPath: removeDotSegments(parts.path),
+                             query: queryRange(text).map { String(text[$0]) }))
     }
 
     /// The query in the received text: after the first `?`, up to the first `#`. Not `URLComponents.rangeOfQuery`,
@@ -41,6 +46,84 @@ public struct Link: Sendable, Equatable {
         let hash = text.firstIndex(of: "#")
         if let hash, hash < mark { return nil }
         return text.index(after: mark)..<(hash ?? text.endIndex)
+    }
+
+    /// The received text split where a URL splits, with raw characters encoded. Foundation is given only the result:
+    /// from a part that needs any encoding it also encodes the `%` of valid escapes, so `/про/%2F` became `/…/%252F`,
+    /// another page than the one the rules matched.
+    private struct Parts {
+        /// Scheme, `://` and authority, as received.
+        var origin: Substring
+        var path: String
+        /// `?` and the query, `#` and the fragment; empty when there is none.
+        var query = ""
+        var fragment = ""
+
+        var encoded: String { origin + path + query + fragment }
+
+        init(_ text: String) {
+            let start = text.range(of: "://")?.upperBound ?? text.endIndex
+            let end = text[start...].firstIndex { "/?#".contains($0) } ?? text.endIndex
+            origin = text[..<end]
+            let hash = text[end...].firstIndex(of: "#") ?? text.endIndex
+            let mark = text[end..<hash].firstIndex(of: "?") ?? hash
+            path = Link.encodingRaw(text[end..<mark], keeping: Link.pathBytes)
+            if mark < hash { query = "?" + Link.encodingRaw(text[mark..<hash].dropFirst(), keeping: Link.queryBytes) }
+            if hash < text.endIndex { fragment = "#" + Link.encodingRaw(text[hash...].dropFirst(), keeping: Link.queryBytes) }
+        }
+    }
+
+    private static let unreserved = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~".utf8)
+    private static let pathBytes = unreserved.union("/!$&'()*+,;=:@".utf8)
+    /// A query or a fragment.
+    private static let queryBytes = pathBytes.union("?".utf8)
+
+    /// Percent-encodes every byte that is neither in `allowed` nor part of a valid escape; a stray `%` becomes `%25`.
+    /// Escapes stay as they are, or with `canonical` lose their second spellings: uppercase, unreserved ones decoded.
+    private static func encodingRaw(_ text: some StringProtocol, keeping allowed: Set<UInt8>, canonical: Bool = false) -> String {
+        let bytes = Array(text.utf8)
+        let digits = Array("0123456789ABCDEF".utf8)
+        var result: [UInt8] = []
+        result.reserveCapacity(bytes.count)
+        func encode(_ byte: UInt8) {
+            result += [UInt8(ascii: "%"), digits[Int(byte >> 4)], digits[Int(byte & 15)]]
+        }
+        var index = 0
+        while index < bytes.count {
+            let byte = bytes[index]
+            if byte == UInt8(ascii: "%"), index + 2 < bytes.count,
+               let high = hexValue(bytes[index + 1]), let low = hexValue(bytes[index + 2]) {
+                let decoded = high << 4 | low
+                if !canonical {
+                    result += bytes[index...index + 2]
+                } else if unreserved.contains(decoded) {
+                    result.append(decoded)
+                } else {
+                    encode(decoded)
+                }
+                index += 3
+                continue
+            }
+            if allowed.contains(byte) { result.append(byte) } else { encode(byte) }
+            index += 1
+        }
+        return String(decoding: result, as: UTF8.self)
+    }
+
+    /// One spelling for equivalent paths, for a link and a rule alike (SPEC §4.2): characters a path cannot hold are
+    /// percent-encoded, hex digits are uppercase, encoded unreserved characters are decoded. `%2F` stays encoded, as
+    /// it is not a segment boundary. `?` and `#` stay as they are: no path has them, so a rule with one matches nothing.
+    static func canonicalPath(_ path: some StringProtocol) -> String {
+        encodingRaw(path, keeping: pathBytes.union("?#".utf8), canonical: true)
+    }
+
+    static func hexValue(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): byte - UInt8(ascii: "0")
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): byte - UInt8(ascii: "a") + 10
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): byte - UInt8(ascii: "A") + 10
+        default: nil
+        }
     }
 
     /// RFC 3986 §5.2.4, with `%2e` read as `.` like browsers do.

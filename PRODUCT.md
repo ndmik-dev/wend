@@ -24,7 +24,7 @@ should open it, and opens it there.
 2. When no rule is sure: a picker near the pointer, ready for one key press.
 3. On demand: why a link went where it did (`wend explain`), and what a rule
    change would do before it is saved (`wend test`).
-4. Later (plan 2): the next meeting in the menu bar with "Join in …", and
+4. Later: the next meeting in the menu bar with "Join in …", and
    calendar-account rules for meeting links.
 
 ## Not doing
@@ -36,7 +36,7 @@ should open it, and opens it there.
 - No reading of cookies, passwords, tabs or browsing data. Only profile
   names and colours from browser `Local State`, and workspace ids from
   Slack.
-- No Zoom in plan 1: it is not installed on the owner's Mac, so it cannot
+- No Zoom links to the Zoom app yet: it is not installed on the owner's Mac, so it cannot
   be tested.
 - No App Store build: the sandbox forbids what Wend has to do.
 - No sync service. The config is a file; sync it however you like.

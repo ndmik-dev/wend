@@ -18,7 +18,7 @@
   <a href="#install">Install</a> · <a href="#rules">Rules</a> · <a href="#cli">CLI</a> · <a href="https://ndmik.dev/apps/wend/">Website</a>
 </p>
 
-**Joining a call with the wrong Google account?** Pick a Chrome or Helium profile where you clicked the link. Wend can also open a browser directly, send a Slack link to its workspace, or open Telegram.
+**Joining a call with the wrong Google account?** Pick a Chrome or Helium profile where you clicked the link. Wend can also open a browser directly. With a few lines in its config file, it sends Slack links to their workspace and `t.me` links to Telegram.
 
 ## Install
 
@@ -33,7 +33,7 @@ Choose your profiles in setup and set Wend as your default browser. Wend asks wh
 
 To update, run `brew upgrade wend` and then `wend-install`. To remove Wend, first switch your default browser back in System Settings, then quit Wend, trash the app and run `brew uninstall wend`.
 
-If macOS blocks profile discovery, `wend doctor` reports it. You can still [specify a profile directory](docs/SPEC.md#61-browsers-and-profiles) by hand.
+**Chrome profiles missing?** Recent macOS (seen on 27.2) blocks other apps from reading Chrome's profile list, so setup shows Chrome without its profiles and says why. Write them in the [config file](docs/setup.md#missing-a-profile), or give Wend Full Disk Access. macOS drops that grant with each update of Wend, because Wend is signed on your Mac. Helium profiles are not affected.
 
 ## Rules
 
@@ -46,6 +46,8 @@ Prefer a config file? Run `wend init` to create `~/.config/wend/wend.json5`. For
 ```json5
 { name: "Acme meetings", host: ["meet.acme.io"], open: "acme" }
 ```
+
+Slack and Telegram work only through this file: setup and Settings list browsers. `wend init` writes both as commented lines. Uncomment a target and its rule.
 
 Manual rules run first. First match wins. Edits reload automatically. [Full config example](docs/SPEC.md#41-file)
 

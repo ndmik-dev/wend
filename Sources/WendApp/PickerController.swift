@@ -139,16 +139,16 @@ final class PickerController: NSObject {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let characters = event.charactersIgnoringModifiers ?? ""
         if flags.contains(.command) {
-            switch characters.lowercased() {
-            case "c": copy(current.pending.text); close(); return true
-            case "r":
+            switch PickerShortcut(characters: event.characters, ignoringModifiers: event.charactersIgnoringModifiers, keyCode: event.keyCode) {
+            case .copy: copy(current.pending.text); close(); return true
+            case .rule:
                 if onSaveRule != nil {
                     if current.ruleDraft == nil { beginRule(nil) }
                 } else if let row = current.selected, let snippet = current.ruleSnippet(for: row) {
                     copy(snippet)
                 }
                 return true
-            default: return false
+            case nil: return false
             }
         }
         if current.ruleDraft != nil { return draftKey(event, characters, flags) }

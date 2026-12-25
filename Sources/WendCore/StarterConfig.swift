@@ -43,9 +43,15 @@ public enum StarterConfig {
 
               targets: [
             \(lines.joined(separator: "\n"))
+
+                // Slack and Telegram: uncomment a target here and its rule below.
+                // { id: "slack", app: "com.tinyspeck.slackmacgap", rewrite: "slack" },
+                // { id: "telegram", app: "com.tdesktop.Telegram", rewrite: "telegram" },
               ],
 
               rules: [
+                // { name: "Slack", host: "*.slack.com", open: "slack" },
+                // { name: "Telegram", host: "t.me", open: "telegram" },
                 // { name: "Acme tools", host: ["*.acme.atlassian.net", "gitlab.acme.io"], open: \(quote(first ?? "safari")) },
               ],
             }

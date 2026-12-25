@@ -28,7 +28,7 @@ private let upperAlphanumerics = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRS
 
 enum SlackRewrite {
     static func apply(_ link: Link, teams: [String: String]) -> URL? {
-        guard let parts = segments(link.path) else { return nil }
+        guard let parts = segments(link.receivedPath) else { return nil }
         if link.host == "app.slack.com" {
             guard parts.count == 3, parts[0] == "client", isTeam(parts[1]),
                   teams.values.contains(String(parts[1])), isConversation(parts[2]) else { return nil }
@@ -83,7 +83,7 @@ enum TelegramRewrite {
 
     static func apply(_ link: Link) -> URL? {
         // A query (`?start=` for bots, `?comment=`) or fragment would be lost in tg://; the browser keeps it.
-        guard link.host == "t.me", link.query == nil, link.url.fragment == nil, let parts = segments(link.path) else { return nil }
+        guard link.host == "t.me", link.query == nil, link.url.fragment == nil, let parts = segments(link.receivedPath) else { return nil }
         switch parts.count {
         case 1 where parts[0].hasPrefix("+"):
             return invite(parts[0].dropFirst())

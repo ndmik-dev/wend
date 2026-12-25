@@ -17,11 +17,25 @@ import Testing
         #expect(await Spawn.run("/bin/test", ["a b", "=", "a b"], timeout: .seconds(5)) == .success)
     }
 
-    @Test func noExitInTimeIsFailure() async {
+    @Test func aliveAfterTheTimeoutIsUncertain() async {
         let start = ContinuousClock.now
         let result = await Spawn.run("/bin/sleep", ["3"], timeout: .milliseconds(200))
-        #expect(result == .failure("no exit within 0.2 s"))
+        #expect(result == .uncertain("no exit within 0.2 s"))
         #expect(ContinuousClock.now - start < .seconds(2))
+    }
+
+    @Test func childIsReapedAfterAnUncertainResult() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("wend-spawn-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let result = await Spawn.run("/bin/sh", ["-c", "echo $$ > \"$0\"; exec sleep 1", file.path], timeout: .milliseconds(500))
+        #expect(result == .uncertain("no exit within 0.5 s"))
+        let text = try String(contentsOf: file, encoding: .utf8)
+        let pid = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(kill(pid, 0) == 0)
+        // Signalling an unreaped child still succeeds; only a reaped one is unknown.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while kill(pid, 0) == 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(kill(pid, 0) == -1 && errno == ESRCH)
     }
 
     @Test func missingExecutableIsFailure() async {

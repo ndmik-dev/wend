@@ -167,3 +167,49 @@ private func rejection(_ text: String) -> LinkRejection? {
         #expect(try link("https://☃.net/").host == "xn--n3h.net")
     }
 }
+
+/// The URL an app is handed: the received link with only the characters a URL cannot hold encoded (SPEC §3.1).
+@Suite struct HandoffURLTests {
+    @Test(arguments: [
+        // Raw non-ASCII next to existing escapes.
+        ("https://a.io/про/%2F", "https://a.io/%D0%BF%D1%80%D0%BE/%2F"),
+        ("https://a.io/проєкт/%D0%BF", "https://a.io/%D0%BF%D1%80%D0%BE%D1%94%D0%BA%D1%82/%D0%BF"),
+        ("https://a.io/a[1]/%2f", "https://a.io/a%5B1%5D/%2f"),
+        // A stray % is not an escape; the ones around it are.
+        ("https://a.io/100%/%2F", "https://a.io/100%25/%2F"),
+        ("https://a.io/%2%35/%", "https://a.io/%252%35/%25"),
+        // The query and the fragment, each on its own.
+        ("https://a.io/%D0%BF?q=про&r=%2F#%41", "https://a.io/%D0%BF?q=%D0%BF%D1%80%D0%BE&r=%2F#%41"),
+        ("https://a.io/x?a[]=1&b=%2F", "https://a.io/x?a%5B%5D=1&b=%2F"),
+        ("https://a.io/x?p=100%&b=%2F?/", "https://a.io/x?p=100%25&b=%2F?/"),
+        ("https://a.io?q=про%2F", "https://a.io?q=%D0%BF%D1%80%D0%BE%2F"),
+        ("https://a.io/x#про%2F?a#b", "https://a.io/x#%D0%BF%D1%80%D0%BE%2F?a%23b"),
+        // The host is still turned into ASCII, and only the host.
+        ("https://пошта.укр/про/%2F", "https://xn--80a1acn3a.xn--j1amh/%D0%BF%D1%80%D0%BE/%2F"),
+    ])
+    func onlyRawCharactersAreEncoded(text: String, expected: String) throws {
+        #expect(try Link.parse(text).get().url.absoluteString == expected)
+    }
+
+    @Test(arguments: [
+        "https://a.io/%7Ekate/%d0%bf/%2F?x=%d0%bf&y=%2B+%25#%41",
+        "https://kate@a.io:8443/a;b=1/(c)/*?q=a/b?c@d:e",
+        "https://a.io", "https://a.io/?", "https://a.io/#",
+    ])
+    func validLinksAreUnchanged(text: String) throws {
+        #expect(try Link.parse(text).get().url.absoluteString == text)
+    }
+
+    /// A rule must not decide by one path while the browser opens another.
+    @Test(arguments: ["/про/%2F", "/проєкт/%D0%BF", "/100%/%7Ekate", "/a[1]/%d0%bf", "/%2%35", "/%7Ekate/x"])
+    func matchedPathIsTheHandedOffPath(path: String) throws {
+        let link = try Link.parse("https://a.io\(path)").get()
+        let sent = try #require(URLComponents(url: link.url, resolvingAgainstBaseURL: false)).percentEncodedPath
+        #expect(Link.canonicalPath(sent) == link.path)
+    }
+
+    @Test func cleaningKeepsEscapes() throws {
+        let link = try Link.parse("https://a.io/про/%2F?utm_source=x&q=про%2F").get().cleaned()
+        #expect(link.url.absoluteString == "https://a.io/%D0%BF%D1%80%D0%BE/%2F?q=%D0%BF%D1%80%D0%BE%2F")
+    }
+}

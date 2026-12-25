@@ -77,6 +77,45 @@ private let slack = Source(bundleID: "com.tinyspeck.slackmacgap", confidence: .h
         #expect(rule.matches(link("https://acme.io\(path)"), LinkContext()) == expected)
     }
 
+    /// The same path can be written several ways; a rule matches whichever form it and the link use.
+    @Test(arguments: [
+        ("/проєкт/**", "/%D0%BF%D1%80%D0%BE%D1%94%D0%BA%D1%82/x", true),
+        ("/проєкт/**", "/%d0%bf%d1%80%d0%be%d1%94%d0%ba%d1%82/x", true),
+        ("/проєкт/**", "/проєкт/x", true),
+        ("/проєкт/**", "/проєкт", true),
+        ("/проєкт/**", "/проєкт/%d0%bf", true),
+        ("/%D0%BF/**", "/п/%7Ekate", true),
+        ("/~kate/**", "/%7Ekate/x", true),
+        ("/%7ekate/**", "/~kate/x", true),
+        ("/%d0%bf/**", "/%D0%BF/x", true),
+        ("/my docs/**", "/my%20docs/x", true),
+        ("/100%/**", "/100%25/x", true),
+        ("/a/**", "/a%2Fb", false),
+        ("/a/b", "/a%2Fb", false),
+        ("/a%2fb", "/a%2Fb", true),
+        ("/%41cme/**", "/Acme/x", true),
+        ("/%41cme/**", "/acme/x", false),
+        ("/Проєкт/**", "/проєкт/x", false),
+        ("/%2A/**", "/acme/x", false),
+    ])
+    func equivalentEncodingsMatch(pattern: String, path: String, expected: Bool) {
+        let rule = Rule(name: "Path", path: [pattern], open: .target("acme"))
+        #expect(rule.matches(link("https://acme.io\(path)"), LinkContext()) == expected)
+    }
+
+    @Test(arguments: ["/проєкт/100%/a b", "/%2%35", "/%d0%bf/%7e/%2f/*", "/a[1]/{x}"])
+    func canonicalPathIsStable(path: String) {
+        let once = Link.canonicalPath(path)
+        #expect(Link.canonicalPath(once) == once)
+    }
+
+    @Test func coverageSeesEquivalentEncodings() {
+        func rule(_ path: String) -> Rule { Rule(name: path, host: ["acme.io"], path: [path], open: .target("acme")) }
+        #expect(rule("/проєкт/**").covers(rule("/%d0%bf%d1%80%d0%be%d1%94%d0%ba%d1%82/x")))
+        #expect(rule("/%7Ekate/**").covers(rule("/~kate/**")))
+        #expect(!rule("/a/**").covers(rule("/a%2Fb")))
+    }
+
     @Test func queryKeyOrKeyValueOnEncodedItems() {
         let key = Rule(name: "Key", query: ["tab"], open: .target("acme"))
         #expect(key.matches(link("https://acme.io/?x=1&tab=2"), LinkContext()))

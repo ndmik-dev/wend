@@ -34,6 +34,8 @@ public enum PickerReason: Sendable, Equatable {
     case invalid(LinkRejection)
     /// Every handoff of the chain failed (SPEC §1.1): these target ids, in the order tried.
     case handoffFailed([String])
+    /// This target may already show the link, so nothing else was tried (SPEC §5.4); `failed` were tried before it.
+    case handoffUncertain(String, failed: [String])
     /// "Ask every time" was on (SPEC §7.2).
     case askEveryTime
 }
@@ -83,6 +85,7 @@ public enum Route: Sendable, Equatable {
             case .option: "Option held"
             case .invalid(let reason): "\(reason)"
             case .handoffFailed: "handoff failed"
+            case .handoffUncertain: "handoff not confirmed"
             case .askEveryTime: "ask every time"
             }
             return "\(link.redacted) → picker (\(why))"
@@ -174,6 +177,8 @@ public enum LaunchResult: Sendable, Equatable {
     case success
     /// Never contains the URL.
     case failure(String)
+    /// The app may or may not have the link: trying another target could open it twice. Never contains the URL.
+    case uncertain(String)
 }
 
 /// Hands a plan to the system. It always answers: `NSWorkspace` through its completion handler, a spawned
@@ -189,10 +194,14 @@ public struct Delivery: Sendable, Equatable {
         public var failure: String?
         /// The rewrite did not apply: `else` is the intended route, not a failure to report.
         public var routine = false
+        /// Why it is not known whether the target took the link; the chain stops here.
+        public var uncertainty: String?
     }
 
     public enum Result: Sendable, Equatable {
         case delivered(String)
+        /// This target may have the link; only the owner can tell, so the picker asks.
+        case uncertain(String)
         case needsPicker
     }
 
@@ -210,6 +219,15 @@ public struct Delivery: Sendable, Equatable {
         steps.filter { $0.failure != nil && !$0.routine }.map(\.target)
     }
 
+    /// Why the link goes back to the picker; `nil` once it was delivered.
+    public var pickerReason: PickerReason? {
+        switch result {
+        case .delivered: nil
+        case .uncertain(let target): .handoffUncertain(target, failed: failedTargets)
+        case .needsPicker: .handoffFailed(failedTargets)
+        }
+    }
+
     public var notice: String? { notice(naming: { $0 }) }
 
     public func notice(naming name: (String) -> String) -> String? {
@@ -218,7 +236,10 @@ public struct Delivery: Sendable, Equatable {
     }
 
     public func logLines(_ link: Link) -> [String] {
-        steps.map { "\(link.redacted) → \($0.target): \($0.failure.map { "failed: \($0)" } ?? "ok")" }
+        steps.map { step in
+            let outcome = step.failure.map { "failed: \($0)" } ?? step.uncertainty.map { "not confirmed: \($0)" } ?? "ok"
+            return "\(link.redacted) → \(step.target): \(outcome)"
+        }
     }
 }
 
@@ -229,8 +250,8 @@ public struct HandoffRunner: Sendable {
         self.launcher = launcher
     }
 
-    /// The target, its `else` chain, then the fallback; `needsPicker` when all of them failed. Each target is
-    /// tried at most once, so a looping config still ends.
+    /// The target, its `else` chain, then the fallback; `needsPicker` when all of them failed. An uncertain
+    /// target ends the chain. Each target is tried at most once, so a looping config still ends.
     public func deliver(_ link: Link, to target: String, _ config: Config, _ environment: RoutingEnvironment) async -> Delivery {
         var tried: Set<String> = []
         var steps: [Delivery.Step] = []
@@ -238,15 +259,21 @@ public struct HandoffRunner: Sendable {
         while let id = next, tried.insert(id).inserted {
             let step = await attempt(id, link, config, environment)
             steps.append(step)
-            if step.failure == nil { return Delivery(host: link.host, steps: steps, result: .delivered(id)) }
+            if let result = Self.end(step) { return Delivery(host: link.host, steps: steps, result: result) }
             next = config.target(id)?.elseTarget
         }
         if tried.insert(config.fallback).inserted {
             let step = await attempt(config.fallback, link, config, environment)
             steps.append(step)
-            if step.failure == nil { return Delivery(host: link.host, steps: steps, result: .delivered(config.fallback)) }
+            if let result = Self.end(step) { return Delivery(host: link.host, steps: steps, result: result) }
         }
         return Delivery(host: link.host, steps: steps, result: .needsPicker)
+    }
+
+    /// The chain ends unless the step failed.
+    private static func end(_ step: Delivery.Step) -> Delivery.Result? {
+        if step.failure != nil { return nil }
+        return step.uncertainty == nil ? .delivered(step.target) : .uncertain(step.target)
     }
 
     private func attempt(_ id: String, _ link: Link, _ config: Config, _ environment: RoutingEnvironment) async -> Delivery.Step {
@@ -255,8 +282,11 @@ public struct HandoffRunner: Sendable {
         case .failure(let reason):
             return Delivery.Step(target: id, failure: "\(reason)", routine: reason == .rewriteDoesNotApply)
         case .success(let plan):
-            if case .failure(let reason) = await launcher.launch(plan) { return Delivery.Step(target: id, failure: reason) }
-            return Delivery.Step(target: id, failure: nil)
+            switch await launcher.launch(plan) {
+            case .success: return Delivery.Step(target: id)
+            case .failure(let reason): return Delivery.Step(target: id, failure: reason)
+            case .uncertain(let reason): return Delivery.Step(target: id, uncertainty: reason)
+            }
         }
     }
 }

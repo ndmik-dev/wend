@@ -168,6 +168,40 @@ private func runner(_ launcher: FakeLauncher) -> HandoffRunner {
         #expect(delivery.notice == nil)
     }
 
+    /// The browser may be showing the link already: a second target would open it twice.
+    @Test func uncertainHandoffStopsTheChain() async {
+        let launcher = FakeLauncher([chrome: .uncertain("no exit within 5 s")])
+        let page = link("https://jira.acme.io/x")
+        let delivery = await runner(launcher).deliver(page, to: "acme", config, environment)
+        #expect(delivery.result == .uncertain("acme"))
+        #expect(await launcher.plans.map(\.bundleID) == [chrome])
+        #expect(!delivery.recovered)
+        #expect(delivery.notice == nil)
+        #expect(delivery.failedTargets.isEmpty)
+        #expect(delivery.pickerReason == .handoffUncertain("acme", failed: []))
+        #expect(delivery.logLines(page) == ["https://jira.acme.io → acme: not confirmed: no exit within 5 s"])
+    }
+
+    @Test func uncertainAfterAFailureNamesBoth() async {
+        let launcher = FakeLauncher([slackApp: .failure("app not found"), chrome: .uncertain("no exit within 5 s")])
+        let delivery = await runner(launcher).deliver(link("https://acme.slack.com/archives/C0ACME00001"), to: "slack", config, environment)
+        #expect(delivery.pickerReason == .handoffUncertain("acme", failed: ["slack"]))
+        #expect(await launcher.plans.map(\.bundleID) == [slackApp, chrome])
+    }
+
+    @Test func uncertainFallbackIsNotAFailure() async {
+        let launcher = FakeLauncher([chrome: .failure("exit status 1"), helium: .uncertain("no exit within 5 s")])
+        let delivery = await runner(launcher).deliver(link("https://jira.acme.io/"), to: "acme", config, environment)
+        #expect(delivery.result == .uncertain("helium"))
+    }
+
+    @Test func pickerReasonFollowsTheResult() async {
+        let page = link("https://jira.acme.io/")
+        #expect(await runner(FakeLauncher()).deliver(page, to: "acme", config, environment).pickerReason == nil)
+        let failing = FakeLauncher([chrome: .failure("exit status 1"), helium: .failure("app not found")])
+        #expect(await runner(failing).deliver(page, to: "acme", config, environment).pickerReason == .handoffFailed(["acme", "helium"]))
+    }
+
     @Test func fallbackIsNotTriedTwice() async {
         let launcher = FakeLauncher([helium: .failure("app not found")])
         let delivery = await runner(launcher).deliver(link("https://a.io/"), to: "helium", config, environment)

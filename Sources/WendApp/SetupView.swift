@@ -33,6 +33,7 @@ struct SetupView: View {
                 .listStyle(.inset)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+                ProfileProblemLines(problems: model.discovery.profileProblems)
                 Text("Rename and reorder profiles later in Settings.").foregroundStyle(.secondary)
             case 2:
                 heading("When no rule matches", "Choose how Wend handles a new link.")
@@ -111,7 +112,8 @@ struct SetupView: View {
             }
         }
         .padding(24)
-        .frame(width: 460, height: min(504, max(364, 204 + 52 * CGFloat(value.profiles.count))))
+        .frame(width: 460, height: min(504, max(364, 204 + 52 * CGFloat(value.profiles.count)))
+            + 64 * CGFloat(model.discovery.profileProblems.count))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshSystem()
         }

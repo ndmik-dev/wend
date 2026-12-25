@@ -26,6 +26,16 @@ struct SettingsCheck {
             exit(1)
         }
         try capture(SetupView(model: model, finish: {}), name: "setup", width: 460, height: 466)
+        // macOS denies Chrome's Local State: setup and Browsers say so (SPEC §6.1).
+        let denied = SettingsModel(store: store)
+        denied.refresh(DiscoveryReport(browsers: [
+            InstalledBrowser(bundleID: "com.google.Chrome", name: "Google Chrome", profiles: nil),
+            InstalledBrowser(bundleID: "com.apple.Safari", name: "Safari", profiles: nil)
+        ], problems: ["Google Chrome profiles: Local State cannot be read (Operation not permitted)"]))
+        precondition(denied.discovery.profileProblems.count == 1)
+        try capture(SetupView(model: denied, finish: {}), name: "setup-denied", width: 460, height: 428)
+        denied.section = 1
+        try capture(SettingsView(model: denied), name: "settings-denied", width: 740, height: 520)
         var settings = model.settings
         let target = settings.profiles.first { $0.name == "Acme" }!
         settings.fallback = settings.profiles.last!.id
@@ -48,6 +58,11 @@ struct SettingsCheck {
             let content = PickerView(state: picker, waiting: 0, icons: icons, actions: actions)
             try capture(content, name: frame, width: PickerView.width, height: NSHostingView(rootView: content).fittingSize.height)
         }
+        var unconfirmed = link
+        unconfirmed.reason = .handoffUncertain(target.id, failed: [])
+        let asking = PickerView(state: PickerState(unconfirmed, config: model.config, discovery: report, appNames: [:]),
+                                waiting: 0, icons: icons, actions: actions)
+        try capture(asking, name: "uncertain", width: PickerView.width, height: NSHostingView(rootView: asking).fittingSize.height)
         let rule = UIRule(host: "acme.io", target: target.id)
         precondition(model.remember(rule, profile: target))
         precondition(model.remember(rule, profile: target))

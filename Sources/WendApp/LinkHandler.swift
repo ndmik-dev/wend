@@ -90,7 +90,7 @@ final class LinkHandler: NSObject {
         }
     }
 
-    /// `origin` is what the picker shows if every handoff fails.
+    /// `origin` is what the picker shows if every handoff fails, or one could not be confirmed.
     private func deliver(_ link: Link, to target: String, _ config: Config, _ origin: PendingLink) {
         let before = previous
         // Fresh discovery (about 10 ms): a profile deleted since launch must fail before launch, not be
@@ -105,11 +105,11 @@ final class LinkHandler: NSObject {
             if case .delivered(let id) = delivery.result {
                 recent.record(link, target: name(of: id, config), targetID: config.recentTargetID(id))
             }
-            if delivery.result == .needsPicker {
-                log.error("\(link.redacted, privacy: .public) → picker (handoff failed)")
-                var failed = origin
-                failed.reason = .handoffFailed(delivery.failedTargets)
-                picker.add(failed)
+            if let reason = delivery.pickerReason {
+                var pending = origin
+                pending.reason = reason
+                log.error("\(Route.ask(pending).logLine, privacy: .public)")
+                picker.add(pending)
             }
         }
     }

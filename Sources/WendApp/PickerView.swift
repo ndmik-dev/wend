@@ -174,8 +174,10 @@ struct PickerView: View {
     }
 
     private var alertColor: Color {
-        if case .invalid = state.pending.reason { return Color(nsColor: .systemOrange) }
-        return Color(nsColor: .systemRed)
+        switch state.pending.reason {
+        case .invalid, .handoffUncertain: Color(nsColor: .systemOrange)
+        default: Color(nsColor: .systemRed)
+        }
     }
 
     private var header: some View {

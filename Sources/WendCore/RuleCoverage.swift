@@ -65,6 +65,8 @@ extension Glob {
     /// Every path `other` matches, `pattern` matches. Proven for the shapes rules use: equal patterns, and a
     /// literal prefix ending in `/**` against anything whose literal part sits inside that folder.
     static func covers(_ pattern: String, _ other: String) -> Bool {
+        let pattern = Link.canonicalPath(pattern)
+        let other = Link.canonicalPath(other)
         if pattern == other || pattern == "**" { return true }
         guard pattern.hasSuffix("/**") else { return !other.contains("*") && matches(other, pattern: pattern) }
         let folder = String(pattern.dropLast(3))
@@ -99,25 +101,11 @@ public enum RuleInput {
         if folder.isEmpty { return nil }
         let invalid = RuleInputError(description: "Enter a folder starting with /, without ? or #.")
         guard folder.hasPrefix("/"), !folder.contains(where: { "?#*\\".contains($0) }) else { throw invalid }
-        var encoded = ""
         let bytes = Array(folder.utf8)
-        let allowed = CharacterSet.urlPathAllowed
-        var index = 0
-        while index < bytes.count {
-            let byte = bytes[index]
-            if byte == UInt8(ascii: "%") {
-                guard index + 2 < bytes.count, bytes[index + 1].isHexDigit, bytes[index + 2].isHexDigit else { throw invalid }
-                encoded += String(decoding: bytes[index...index + 2], as: UTF8.self).uppercased()
-                index += 3
-                continue
-            }
-            if byte < 0x80, allowed.contains(Unicode.Scalar(byte)) {
-                encoded.append(Character(Unicode.Scalar(byte)))
-            } else {
-                encoded += String(format: "%%%02X", byte)
-            }
-            index += 1
+        for (index, byte) in bytes.enumerated() where byte == UInt8(ascii: "%") {
+            guard index + 2 < bytes.count, Link.hexValue(bytes[index + 1]) != nil, Link.hexValue(bytes[index + 2]) != nil else { throw invalid }
         }
+        let encoded = Link.canonicalPath(folder)
         let segments = encoded.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
         guard !segments.contains(where: { segment in
             let decoded = segment.lowercased().replacingOccurrences(of: "%2e", with: ".")
@@ -125,10 +113,6 @@ public enum RuleInput {
         }) else { throw invalid }
         return encoded
     }
-}
-
-private extension UInt8 {
-    var isHexDigit: Bool { (48...57).contains(self) || (65...70).contains(self) || (97...102).contains(self) }
 }
 
 /// What the Settings tester shows for a link: the real `decide` against the merged config, nothing handed off

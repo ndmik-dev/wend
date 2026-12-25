@@ -119,7 +119,9 @@ enum HostMatcher {
 
 enum Glob {
     /// `*` within one segment, `**` across segments; `/x/**` also matches `/x` itself. Everything else is literal.
+    /// `path` is a `Link.path`; the pattern is brought to the same form here, so rules keep what the owner wrote.
     static func matches(_ path: String, pattern: String) -> Bool {
+        let pattern = Link.canonicalPath(pattern)
         if pattern.hasSuffix("/**"), path == String(pattern.dropLast(3)) { return true }
         enum Token { case byte(UInt8), star, doubleStar }
         var tokens: [Token] = []
