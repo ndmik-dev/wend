@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 · 2026-12-26
+
+- Pick a profile by its initials, color and browser icon. Long names keep more room for the part that distinguishes them.
+- Press 1–9 to open a link. Left and right arrows replace typing to filter when there are more than nine destinations.
+- Preview profile changes and rule destinations in Settings. Test links locally and see manual rules in the order they run.
+- Editing a profile preserves long names and warns if the profile changed on disk.
+
 ## 0.2.1 · 2026-12-25
 
 - ⌘C and ⌘R in the picker work on Cyrillic and other non-Latin layouts.
