@@ -159,7 +159,7 @@ private func run(_ arguments: [String], _ paths: Paths, handlers: (String?, Stri
             #expect(result.code == 0)
             #expect(result.stdout.contains("wend explain"))
         }
-        #expect(run(["--version"], paths).stdout == "wend 0.2.0\n")
+        #expect(run(["--version"], paths).stdout == "wend 0.2.1\n")
     }
 
     @Test func usageErrors() throws {

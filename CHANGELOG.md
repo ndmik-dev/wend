@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 · 2026-12-25
+
+- ⌘C and ⌘R in the picker work on Cyrillic and other non-Latin layouts.
+- A browser that is slow to start no longer gets the link twice. The picker comes back and names the target that may already have it.
+- Rules match paths with non-Latin and encoded characters. Links keep their escapes exactly as received.
+- Setup and Settings say why Chrome profiles are missing and how to add them by hand.
+- `wend init` writes Slack and Telegram as commented examples.
+
 ## 0.2.0 · 2026-12-20
 
 - Choose profiles and try a sample link during setup.

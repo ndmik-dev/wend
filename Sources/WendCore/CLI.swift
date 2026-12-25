@@ -40,7 +40,7 @@ public enum CLI {
     public static func run(_ arguments: [String], _ environment: CLIEnvironment) -> CLIResult {
         do {
             if arguments == ["--help"] || arguments == ["-h"] { return CLIResult(stdout: usage) }
-            if arguments == ["--version"] { return CLIResult(stdout: "wend 0.2.0\n") }
+            if arguments == ["--version"] { return CLIResult(stdout: "wend 0.2.1\n") }
             let options = try Options(arguments)
             switch options.command {
             case "test", "explain": return route(options, environment, explain: options.command == "explain")
