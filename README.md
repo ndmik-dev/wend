@@ -10,7 +10,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/picker-dark.png">
-    <img src="docs/images/wend.gif" width="330" alt="Typing acm selects the Acme Chrome profile. The picker offers to remember a GitHub folder or the whole site. Sample data.">
+    <img src="docs/images/wend.gif" width="330" alt="Selecting Personal and choosing whether to remember a GitHub folder, the site or links from Slack. Sample data.">
   </picture>
 </p>
 
@@ -39,7 +39,7 @@ To update, run `brew upgrade wend` and then `wend-install`. To remove Wend, firs
 
 Select a profile and press **⌘R**. Remember just one folder, the whole site or links from the current app when available. Check the result in **Settings → Rules** without opening a browser. [Try your first rule](docs/setup.md)
 
-Type to filter, press **1–9** to open, or use **↑ ↓** and **Return**. **⌘C** copies the link. **Esc** cancels. You can reopen a cancelled link from the menu for ten minutes or until the next link arrives.
+Press **1–9** to open, or use **↑ ↓** and **Return**. With more than nine targets, **← →** turn the page. **⌘C** copies the link. **Esc** cancels. You can reopen a cancelled link from the menu for ten minutes or until the next link arrives.
 
 Prefer a config file? Run `wend init` to create `~/.config/wend/wend.json5`. For example, with a target named `acme`, add this to `rules`:
 

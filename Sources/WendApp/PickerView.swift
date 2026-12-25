@@ -2,12 +2,13 @@ import AppKit
 import SwiftUI
 import WendCore
 
-/// Direction A · List from `mockups/wend.html` (SPEC §7.1). Draws a `PickerState`; keys live in `PickerController`.
+/// Profile list (SPEC §7.1). Draws a `PickerState`; keys live in `PickerController`.
 struct PickerView: View {
     /// What the pointer can do. `rule`, `scope` and `back` stay nil when rules cannot be saved.
     struct Actions {
         var choose: (PickerRow) -> Void = { _ in }
         var hover: (Int) -> Void = { _ in }
+        var page: (Int) -> Void = { _ in }
         var rule: ((PickerRow) -> Void)?
         var scope: ((Int) -> Void)?
         var back: (() -> Void)?
@@ -38,62 +39,72 @@ struct PickerView: View {
             }
             Divider().padding(.horizontal, 10)
             footer
-                .font(.system(size: 11)).lineLimit(1).padding(.horizontal, 14).padding(.vertical, 8)
+                .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 16).padding(.vertical, 10)
         }
         .frame(width: Self.width, alignment: .leading)
         .background(Color(nsColor: .windowBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
     }
 
     private var rowList: some View {
-            VStack(spacing: 2) {
-                if !state.filter.isEmpty {
-                    HStack(spacing: 6) {
-                        Text("Filter").foregroundStyle(.secondary)
-                        Text(state.filter)
-                    }
-                    .font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                let rows = state.visible
-                if rows.isEmpty {
-                    Text("No target matches").font(.system(size: 13)).foregroundStyle(.secondary)
-                        .padding(.vertical, 10).frame(maxWidth: .infinity)
-                }
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    line(row, key: key(for: row, in: rows), selected: index == state.selection)
-                        .contentShape(Rectangle())
-                        .onTapGesture { actions.choose(row) }
-                        .onHover { inside in if inside { actions.hover(index) } }
-                    if row.endsGroup, state.filter.isEmpty, index < rows.count - 1 {
-                        Divider().padding(.horizontal, 10).padding(.vertical, 3)
-                    }
+        VStack(spacing: 2) {
+            let rows = state.visible
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                line(row, key: key(for: row, in: rows), selected: index == state.selection)
+                    .onHover { inside in if inside { actions.hover(index) } }
+                if row.endsGroup, index < rows.count - 1 {
+                    Divider().padding(.horizontal, 10).padding(.vertical, 3)
                 }
             }
+            if state.pageCount > 1 {
+                HStack(spacing: 12) {
+                    pageButton(-1, systemImage: "chevron.left", label: "Previous page")
+                    Text("\(state.page + 1) / \(state.pageCount)").monospacedDigit()
+                    pageButton(1, systemImage: "chevron.right", label: "Next page")
+                }
+                .font(.system(size: 12))
+            }
+        }
+    }
+
+    private func pageButton(_ delta: Int, systemImage: String, label: String) -> some View {
+        Button { actions.page(delta) } label: {
+            Image(systemName: systemImage).frame(width: 32, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label).help(label)
+        .disabled(!(0..<state.pageCount).contains(state.page + delta))
     }
 
     private var footer: some View {
         HStack(spacing: 0) {
             if let draft = state.ruleDraft {
                 if draft.confirming != nil {
-                    hint("↩", "save and open"); Spacer(minLength: 6)
+                    hint("↩", "Save and open"); Spacer(minLength: 6)
                 } else if !draft.scopes.isEmpty {
-                    hint("1–\(draft.scopes.count)", "save"); Spacer(minLength: 6)
-                    hint("↑↓ ↩", "choose"); Spacer(minLength: 6)
+                    hint(draft.scopes.count == 1 ? "1" : "1–\(draft.scopes.count)", "Choose"); Spacer(minLength: 6)
+                    hint("↑↓ ↩", "Select"); Spacer(minLength: 6)
                 }
-                hint("esc", "back")
+                hint("esc", "Back")
             } else if state.rows.allSatisfy({ $0.action == .copy }) {
-                hint("⌘C", "copy"); Spacer(minLength: 6)
-                hint("esc", "cancel")
+                hint("⌘C", "Copy"); Spacer(minLength: 6)
+                hint("esc", "Cancel")
             } else {
-                hint("1–9", "open"); Spacer(minLength: 6)
-                hint("↑↓ ↩", "choose"); Spacer(minLength: 6)
-                hint("⌘C", "copy"); Spacer(minLength: 6)
-                hint("⌘R", "rule"); Spacer(minLength: 6)
-                hint("esc", "cancel")
+                hint("⌘C", "Copy")
+                Spacer()
+                if state.selected?.action != .copy {
+                    hint("⌘R", "Rule")
+                } else {
+                    hint("esc", "Cancel")
+                }
+                Spacer()
+                hint("↑↓", "Select")
+                Spacer()
+                hint("↩", state.selected?.action == .copy ? "Copy" : "Open")
+                    .foregroundStyle(Color.accentColor)
             }
         }
+        .foregroundStyle(.secondary)
     }
 
     // MARK: Saving a rule
@@ -103,8 +114,8 @@ struct PickerView: View {
             HStack(spacing: 10) {
                 well(draft.row)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(draft.row.name).font(.system(size: 15)).lineLimit(1)
-                    if let detail = draft.row.detail {
+                    Text(state.displayTitle(draft.row)).font(.system(size: 15)).lineLimit(1)
+                    if let detail = state.subtitle(for: draft.row) {
                         Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
@@ -181,13 +192,15 @@ struct PickerView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(spacing: 10) {
+            if let source = state.sourceBundleID, let icon = icons.icon(source) {
+                Image(nsImage: icon).resizable().frame(width: 32, height: 32)
+            }
             VStack(alignment: .leading, spacing: 3) {
-                Text(state.host).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text(state.host).font(.system(size: 16, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 5) {
                     if let source = state.sourceBundleID {
-                        if let icon = icons.icon(source) { Image(nsImage: icon).resizable().frame(width: 14, height: 14) }
-                        Text(icons.name(source) ?? source)
+                        Text(icons.name(source) ?? source).lineLimit(1).truncationMode(.middle)
                     }
                     if let path = state.path {
                         if state.sourceBundleID != nil { Text("·") }
@@ -199,7 +212,7 @@ struct PickerView: View {
             Spacer(minLength: 0)
             if waiting > 0 { Text("+\(waiting) more").font(.system(size: 12)).foregroundStyle(.secondary) }
         }
-        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+        .padding(.horizontal, 14).padding(.vertical, 13)
     }
 
     private func key(for row: PickerRow, in rows: [PickerRow]) -> String {
@@ -209,39 +222,66 @@ struct PickerView: View {
     }
 
     private func line(_ row: PickerRow, key: String, selected: Bool) -> some View {
-        HStack(spacing: 10) {
-            well(row)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.name).font(.system(size: 15)).lineLimit(1)
-                if let detail = row.detail {
-                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: 0) {
+            HStack(spacing: 12) {
+                well(row)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(state.displayTitle(row)).font(.system(size: 15, weight: .medium)).truncationMode(.middle)
+                    if let detail = state.subtitle(for: row) {
+                        Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).truncationMode(.middle)
+                    }
                 }
+                .lineLimit(1)
+                Spacer(minLength: 3)
             }
-            Spacer(minLength: 4)
+            .padding(.leading, 10).padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .onTapGesture { actions.choose(row) }
+            .help([row.name, row.detail].compactMap { $0 }.joined(separator: " · "))
             if selected, let rule = actions.rule, !state.ruleScopes(for: row).isEmpty {
-                Text("Always…").font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, 4).padding(.vertical, 2)
-                    .contentShape(Rectangle())
-                    .onTapGesture { rule(row) }
+                Button { rule(row) } label: {
+                    Image(systemName: "arrow.triangle.branch")
+                        .frame(width: 32, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                .accessibilityLabel("Create rule for " + state.displayTitle(row)).help("Create rule…  ⌘R")
             }
-            Text(key).font(.system(size: 13).monospacedDigit())
+            Text(key).font(.system(size: 14, weight: .medium).monospacedDigit())
                 .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(minWidth: 30, minHeight: 44).padding(.trailing, 4)
+                .contentShape(Rectangle()).onTapGesture { actions.choose(row) }
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Color.accentColor.opacity(0.14) : .clear))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(selected ? Color.accentColor.opacity(0.13) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(selected ? Color.accentColor.opacity(0.65) : .clear, lineWidth: 1)
+            .allowsHitTesting(false))
     }
 
-    private func well(_ row: PickerRow) -> some View {
-        let tint = row.color.map(Self.color) ?? Color.secondary
-        return ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(row.color == nil ? 0.12 : 0.22))
-            if row.action == .copy {
-                Image(systemName: "doc.on.doc").font(.system(size: 14)).foregroundStyle(.secondary)
-            } else if let bundleID = row.bundleID, let icon = icons.icon(bundleID) {
-                Image(nsImage: icon).resizable().frame(width: 22, height: 22)
-            }
+    @ViewBuilder private func well(_ row: PickerRow) -> some View {
+        if state.profileDirectory(for: row) != nil {
+            let tint = Self.color(state.avatarColor(row))
+            let initials = state.monogram(row)
+            ProfileAvatar(initials: initials, tint: tint, custom: row.color != nil) { appIcon(row) }
+        } else {
+            appIcon(row).frame(width: 32, height: 32)
+                .overlay(alignment: .bottomTrailing) {
+                    if let color = row.color {
+                        Circle().fill(Self.color(color)).frame(width: 11, height: 11)
+                            .overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.5))
+                    }
+                }
         }
-        .frame(width: 32, height: 32)
+    }
+
+    @ViewBuilder private func appIcon(_ row: PickerRow) -> some View {
+        if row.action == .copy {
+            Image(systemName: "doc.on.doc").font(.system(size: 17)).foregroundStyle(.secondary)
+        } else if let bundleID = row.bundleID, let icon = icons.icon(bundleID) {
+            Image(nsImage: icon).resizable()
+        } else {
+            Image(systemName: "app").resizable().scaledToFit().foregroundStyle(.secondary)
+        }
     }
 
     private func hint(_ key: String, _ label: String) -> some View {
@@ -250,7 +290,6 @@ struct PickerView: View {
             Text(label)
         }
         .fixedSize()
-        .foregroundStyle(.secondary)
     }
 
     private static func color(_ argb: Int) -> Color {
@@ -280,5 +319,28 @@ final class IconCache {
         }
         names[bundleID] = name
         return name
+    }
+}
+
+struct ProfileAvatar<Badge: View>: View {
+    let initials: String
+    let tint: Color
+    let custom: Bool
+    @ViewBuilder let badge: () -> Badge
+
+    var body: some View {
+        ZStack {
+            Circle().fill(!custom ? tint : tint.opacity(0.27))
+            Circle().strokeBorder(tint.opacity(0.7), lineWidth: 1)
+            Text(initials)
+                .foregroundStyle(!custom ? Color.white : Color.primary)
+                .font(.system(size: initials.count > 1 ? 12 : 16, weight: .semibold, design: .rounded))
+                .lineLimit(1).minimumScaleFactor(0.65)
+        }
+        .frame(width: 30, height: 30)
+        .overlay(alignment: .bottomTrailing) {
+            badge().frame(width: 18, height: 18).offset(x: 7, y: 6)
+        }
+        .frame(width: 32, height: 32)
     }
 }

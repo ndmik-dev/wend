@@ -22,7 +22,8 @@ public struct PickerRow: Sendable, Equatable {
 
 /// What the picker shows and how keys move through it. The view only draws this.
 public struct PickerState: Sendable, Equatable {
-    public static let maxVisible = 9
+    /// Rows that hand off on one page; `1–9` open them.
+    public static let pageSize = 9
 
     public let pending: PendingLink
     /// The config the rows were built from; a choice is handed off by this one, so a reload while the picker
@@ -30,9 +31,11 @@ public struct PickerState: Sendable, Equatable {
     public let config: Config
     public let rows: [PickerRow]
     public let alert: String?
-    public internal(set) var filter = ""
-    public internal(set) var selection = 0
-    /// Set while the owner chooses what a new rule covers (`⌘R` or a row's "Always…").
+    /// The shown page, from 0.
+    public private(set) var page = 0
+    /// The selected row's index in `visible`, so on the shown page only.
+    public private(set) var selection = 0
+    /// Set while the owner chooses what a new rule covers (`⌘R` or the row action).
     public internal(set) var ruleDraft: RuleDraft?
 
     /// `appNames`: bundle id → the app's display name, for target details. After a failed handoff
@@ -127,15 +130,16 @@ public struct PickerState: Sendable, Equatable {
 
     // MARK: Rows and keys
 
-    /// "Copy link" stays first whatever the filter; the other rows filter by name and detail.
+    /// "Copy link" (0 or 1 row) comes first in `rows` and stays outside the pages.
+    private var copyCount: Int { rows.first?.action == .copy ? 1 : 0 }
+    private var targetCount: Int { rows.count - copyCount }
+
+    /// At least 1.
+    public var pageCount: Int { max(1, (targetCount + Self.pageSize - 1) / Self.pageSize) }
+
+    /// The rows of the shown page: "Copy link" on every page, then up to nine others.
     public var visible: [PickerRow] {
-        let needle = filter.lowercased()
-        let copy = rows.filter { $0.action == .copy }
-        let matching = rows.filter { row in
-            row.action != .copy && (needle.isEmpty || row.name.lowercased().contains(needle)
-                || (row.detail?.lowercased().contains(needle) ?? false))
-        }
-        return copy + matching.prefix(Self.maxVisible)
+        Array(rows.prefix(copyCount) + rows.dropFirst(copyCount + page * Self.pageSize).prefix(Self.pageSize))
     }
 
     public var selected: PickerRow? {
@@ -149,21 +153,25 @@ public struct PickerState: Sendable, Equatable {
         return key >= 1 && key <= numbered.count ? numbered[key - 1] : nil
     }
 
-    public mutating func type(_ text: String) {
+    /// `←→`: stops at the first and last page. The selection keeps its place, or takes the last row of a shorter
+    /// page; a selected "Copy link" stays selected, so Return cannot open a link that only waits to be copied.
+    public mutating func movePage(_ delta: Int) {
         guard ruleDraft == nil else { return }
-        filter += text
-        selection = 0
+        page = max(0, min(pageCount - 1, page + delta))
+        selection = max(0, min(visible.count - 1, selection))
     }
 
-    public mutating func deleteBackward() {
-        guard ruleDraft == nil, !filter.isEmpty else { return }
-        filter.removeLast()
-        selection = 0
-    }
-
+    /// `↑↓`: walks `rows` in order across pages, so "Copy link" is passed only above the first target.
     public mutating func moveSelection(_ delta: Int) {
-        guard ruleDraft == nil else { return }
-        selection = max(0, min(visible.count - 1, selection + delta))
+        guard ruleDraft == nil, !rows.isEmpty else { return }
+        let first = page * Self.pageSize
+        // Counted from the first target; "Copy link" is one before the page's first target.
+        var position = first + selection - copyCount
+        // Up from "Copy link" on a later page leads to the previous page's last target, not the one before it.
+        if position < first, page > 0, delta < 0 { position = first }
+        position = max(-copyCount, min(targetCount - 1, position + delta))
+        page = max(0, position) / Self.pageSize
+        selection = position - page * Self.pageSize + copyCount
     }
 
     /// The pointer moved over a visible row.

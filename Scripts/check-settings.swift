@@ -52,9 +52,8 @@ struct SettingsCheck {
         let icons = IconCache()
         let actions = PickerView.Actions(rule: { _ in }, scope: { _ in }, back: {})
         for frame in ["picker", "selected", "scope"] {
-            if frame == "selected" { picker.type("acm") }
+            if frame == "selected" { picker.select(picker.visible.firstIndex { $0.name == "Acme" }!) }
             if frame == "scope" { precondition(picker.beginRule()) }
-            if frame == "selected" { precondition(picker.visible.map(\.name) == ["Acme"]) }
             let content = PickerView(state: picker, waiting: 0, icons: icons, actions: actions)
             try capture(content, name: frame, width: PickerView.width, height: NSHostingView(rootView: content).fittingSize.height)
         }
@@ -72,6 +71,13 @@ struct SettingsCheck {
         reopened.reload()
         precondition(reopened.uiSettings.rules == model.settings.rules)
         precondition(reopened.active(previousBrowser: nil).fallback == model.config.fallback)
+        let editor = SettingsProfileEditor(profile: target, tint: model.config.profileTint(target.id),
+            browserColor: model.browserColor(target), icons: icons, detail: "Chrome · Profile 2",
+            save: { _, _ in nil }, done: {})
+        let ruleEditor = SettingsRuleEditor(model: model, icons: icons,
+            editing: SettingsRuleEditing(index: 0, rule: settings.rules[0]), sources: [], commit: { _ in true }, done: {})
+        try capture(editor, name: "profile-editor", width: 400, height: NSHostingView(rootView: editor).fittingSize.height)
+        try capture(ruleEditor, name: "rule-editor", width: 460, height: NSHostingView(rootView: ruleEditor).fittingSize.height)
         for index in 0..<4 {
             model.section = index
             try capture(SettingsView(model: model), name: "settings-\(index)", width: 740, height: 520)

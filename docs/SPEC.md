@@ -320,24 +320,27 @@ mockup (plan 1, Task 10) before they are built.
 
 ### 7.1 Picker
 
-Direction A · List, approved in `mockups/wend.html` (plan 1, Task 10).
+Profile list (plan 4).
 Non-activating `NSPanel` near the pointer (borderless, `canBecomeKey`, floating, follows the active Space, opaque
 background), one column 330 pt wide, height that fits the content.
 
-- Header: host in 15 pt; under it one grey line with the source app's icon
-  and name, then ` · ` and the path; "+N more" in plain grey at the right
-  when links are queued.
-- Rows, up to 9: a tinted well in the profile colour holding the app icon,
-  the target name in 15 pt, and a grey second line (`Chrome · Profile 2`,
-  or `fallback`); the key digit at the right edge as plain grey text, in
-  the accent on the selected row. Order: targets of the matching rules in
-  order, then the fallback, a separator, then the remaining targets and
+- Header: the source icon beside the host in 16 pt and a secondary line
+  with the source name and path. Show "+N more" for queued links.
+- Rows: profile initials in tinted circles with browser badges, ordinary
+  app icons for other targets. Names in 15 pt, secondary text for fallback,
+  ambiguous names and distinct app names. The selected row has an accent
+  outline, its key and a branch action for creating a rule when available.
+  Order: matching targets, fallback, separator, then other targets and
   discovered browsers.
-- Footer: one grey hint line: `1–9 open`, `↑↓ ↩ choose`, `⌘C copy`,
-  `⌘R rule`, `esc cancel`.
-- Keys: `1–9` hand off; `↑↓` + `Return`; typing filters (a "Filter" line
-  appears above the rows and the keys renumber from 1); `⌘C` copies the
-  cleaned URL. `⌘R` or the row action opens a scope chooser for the host,
+- Footer: copy, rule, selection and Return hints adapted to the current mode.
+- Pages: nine targets each, keys count from 1 on every page. "Copy link",
+  when shown, is the first row of every page and takes no number. `←→` and
+  the page controls turn the page and stop at the ends; the selection keeps
+  its place, or takes the last row of a shorter page. `↑↓` continue onto the
+  next or previous page. A page change under a resting pointer does not move
+  the selection.
+- Keys: `1–9` hand off; `↑↓` + `Return`; `←→` turn the page; `⌘C` copies the
+  cleaned URL. There is no search: letters do nothing. `⌘R` or the row action opens a scope chooser for the host,
   a confirmed first folder or a trusted source app. Save opens the link once.
   A failed save keeps the link in the picker. `Esc` backs out or cancels.
   When a rule of `wend.json5` already matches the link, the chooser says so
@@ -377,7 +380,7 @@ in grey, then Open config; the rest follows unchanged.
 
 ### 7.3 Settings window
 
-Plan 2 follows `mockups/wend-02.html`. Persist only explicit rule conditions, never an incoming URL. A folder condition requires explicit confirmation without query or fragment.
+Settings follow plan 5. The picker and Settings share profile initials, short names and colors. The Rules tab lists manual rules first. Persist only explicit rule conditions, never an incoming URL. A folder condition requires explicit confirmation without query or fragment.
 
 General contains default browser, login, fallback and tracking settings.
 Browsers controls names, visibility, order and profile colours. When a

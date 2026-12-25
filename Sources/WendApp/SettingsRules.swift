@@ -9,6 +9,7 @@ struct SettingsRules: View {
     let icons: IconCache
     @State private var editing: SettingsRuleEditing?
     @State private var feedback = ""
+    @State private var hovered: Int?
     @State private var undo: (before: [UIRule], after: [UIRule])?
     @State private var testText = ""
     @State private var testSource = ""
@@ -20,6 +21,20 @@ struct SettingsRules: View {
         let warnings = shadows(manual: manualRules, rules: rules.map(\.rule))
         List {
             Section {
+                tester
+            } header: {
+                Label("Test a link", systemImage: "link").font(.headline)
+            }
+            if !manualRules.isEmpty {
+                Section {
+                    ForEach(Array(manualRules.enumerated()), id: \.offset) { _, rule in manualRow(rule) }
+                } header: {
+                    Text("In wend.json5 · read only")
+                } footer: {
+                    Text("These run first. Edit them in wend.json5.").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Section {
                 ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
                     row(rule, index: index, shadow: warnings[index])
                 }
@@ -30,13 +45,13 @@ struct SettingsRules: View {
             } header: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Rules").font(.headline)
-                        Text("First match wins. Move specific rules above general ones.").font(.callout).foregroundStyle(.secondary)
+                        Text("Saved rules").font(.headline)
+                        Text("First match wins. Drag to change priority.").font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button { editing = SettingsRuleEditing(index: nil, rule: UIRule(host: "", target: model.fallbackSelection)) } label: {
                         Label("Add Rule", systemImage: "plus")
-                    }
+                    }.buttonStyle(.borderedProminent)
                 }
                 .padding(.bottom, 4)
             } footer: {
@@ -48,18 +63,11 @@ struct SettingsRules: View {
                     .font(.callout)
                 }
             }
-            if !manualRules.isEmpty {
-                Section {
-                    ForEach(Array(manualRules.enumerated()), id: \.offset) { _, rule in manualRow(rule) }
-                } header: {
-                    Text("In wend.json5 · read only")
-                } footer: {
-                    Text("These run before the rules above. Edit them in wend.json5.").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            Section("Test a link") { tester }
+
         }
         .listStyle(.inset(alternatesRowBackgrounds: false))
+        .scrollContentBackground(.hidden)
+        .padding(.horizontal, 10).padding(.top, 10)
         .sheet(item: $editing) { editing in
             SettingsRuleEditor(model: model, icons: icons, editing: editing, sources: sourceApps(including: editing.rule.source)) { result in
                 commit(result, at: editing.index, replacing: editing.rule)
@@ -71,7 +79,6 @@ struct SettingsRules: View {
     // MARK: Rows
 
     private func row(_ rule: UIRule, index: Int, shadow: Shadow?) -> some View {
-        let look = model.targetLook(rule.target)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Text("\(index + 1)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 16, alignment: .trailing)
@@ -80,15 +87,20 @@ struct SettingsRules: View {
                     Text(rule.source.map(appName) ?? "Any app").font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "arrow.right").font(.callout).foregroundStyle(.tertiary)
-                SettingsWell(icons: icons, bundleID: look.bundleID, color: look.color, size: 22)
-                Text(model.targetName(rule.target)).lineLimit(1)
+                Image(systemName: "arrow.right").foregroundStyle(Color.accentColor)
+                model.targetIcon(rule.target, icons: icons)
+                Text(model.targetName(rule.target)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                    .frame(width: 110, alignment: .leading)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }
             if let shadow { warning(shadow, index: index) }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(hovered == index ? 0.055 : 0)))
         .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hovered = index } else if hovered == index { hovered = nil }
+        }
         .onTapGesture { editing = SettingsRuleEditing(index: index, rule: rule) }
         .accessibilityAddTraits(.isButton)
         .contextMenu {
@@ -121,16 +133,15 @@ struct SettingsRules: View {
 
     private func manualRow(_ rule: Rule) -> some View {
         let target: String? = if case .target(let id) = rule.open { id } else { nil }
-        let look: (bundleID: String?, color: Int?) = target.map(model.targetLook) ?? (nil, nil)
         return HStack(spacing: 10) {
             Image(systemName: "lock").font(.callout).foregroundStyle(.tertiary).frame(minWidth: 16)
             Text(rule.name).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
-            Image(systemName: "arrow.right").font(.callout).foregroundStyle(.tertiary)
-            if target != nil { SettingsWell(icons: icons, bundleID: look.bundleID, color: look.color, size: 22) }
+            Image(systemName: "arrow.right").foregroundStyle(Color.accentColor)
+            if let target { model.targetIcon(target, icons: icons) }
             Text(target.map(model.targetName) ?? "Show picker").lineLimit(1).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 8)
     }
 
     // MARK: Tester
@@ -153,8 +164,7 @@ struct SettingsRules: View {
             HStack(spacing: 10) {
                 switch answer.outcome {
                 case .target(let id):
-                    let look = model.targetLook(id)
-                    SettingsWell(icons: icons, bundleID: look.bundleID, color: look.color)
+                    model.targetIcon(id, icons: icons)
                     resultText(model.targetName(id), answer.detail)
                 case .picker:
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 28, height: 28)
@@ -166,7 +176,7 @@ struct SettingsRules: View {
             }
             .accessibilityElement(children: .combine)
         }
-        Text("Uses the rules in effect, after any changes above. Nothing opens.").font(.footnote).foregroundStyle(.secondary)
+        Text("Test locally without opening the link.").font(.footnote).foregroundStyle(.secondary)
     }
 
     private func resultText(_ title: String, _ detail: String) -> some View {
@@ -287,9 +297,18 @@ struct SettingsRuleEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(editing.index == nil ? "New Rule" : "Edit Rule").font(.headline)
-                Text("All conditions must match.").font(.callout).foregroundStyle(.secondary)
+                Text(editing.index == nil ? "New Rule" : "Edit Rule").font(.system(size: 20, weight: .semibold))
             }
+            HStack(spacing: 12) {
+                Text(host.isEmpty ? "Website" : host + (folder.isEmpty ? "" : folder))
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.right").foregroundStyle(Color.accentColor)
+                model.targetIcon(target, icons: icons)
+                Text(model.targetName(target)).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(12).background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+            Text("All conditions must match.").foregroundStyle(.secondary)
             Form {
                 TextField("Website", text: $host, prompt: Text("github.com"))
                 TextField("Folder", text: $folder, prompt: Text("/acme (optional, includes subfolders)"))
@@ -301,20 +320,21 @@ struct SettingsRuleEditor: View {
                     ForEach(targets, id: \.id) { option in Text(option.name).tag(option.id) }
                 }
             }
+            .controlSize(.large)
             if let error { SettingsErrorLine(text: error) }
             HStack {
                 if editing.index != nil {
                     Button("Delete Rule", role: .destructive) {
                         if commit(nil) { done() } else { error = model.error ?? "Not deleted." }
-                    }
+                    }.foregroundStyle(.red)
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { done() }.keyboardShortcut(.cancelAction)
-                Button("Save Rule") { save() }.keyboardShortcut(.defaultAction)
+                Button("Save Rule") { save() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
             }
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: 460)
         .onAppear {
             host = editing.rule.host
             folder = editing.rule.folder ?? ""
@@ -325,7 +345,7 @@ struct SettingsRuleEditor: View {
 
     /// Profiles first, then the manual file's other targets, then the current one if it is neither.
     private var targets: [SettingsSourceApp] {
-        var options = model.settings.profiles.map { SettingsSourceApp(id: $0.id, name: $0.name) }
+        var options = model.settings.profiles.map { SettingsSourceApp(id: $0.id, name: model.targetName($0.id)) }
         for item in model.config.targets where !options.contains(where: { $0.id == item.id }) {
             if case .app = item.kind { options.append(SettingsSourceApp(id: item.id, name: model.targetName(item.id))) }
         }
@@ -356,6 +376,6 @@ struct SettingsRuleEditor: View {
             error = "A rule with these conditions already exists."
             return
         }
-        if commit(rule) { done() } else { error = model.error ?? "Not saved." }
+        if commit(rule) { done() } else { error = model.error ?? "Rules changed. Reopen this rule to see the latest version." }
     }
 }

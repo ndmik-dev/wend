@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WendCore
 
 @main
@@ -90,6 +91,68 @@ struct PickerCheck {
         precondition(attempts == 1 && panel.isVisible && chosen == [link.text])
         panel.sendEvent(enter)
         precondition(attempts == 2 && !panel.isVisible && chosen == [link.text, second.text])
+        checkPages(picker, link)
+    }
+
+    /// 12 targets: arrows and the pointer turn the page, digits count on the shown page, and a pointer that rests
+    /// where another row appears does not take the selection.
+    @MainActor static func checkPages(_ picker: PickerController, _ link: PendingLink) {
+        let config = Config(fallback: "browser-1", targets: (1...12).map {
+            Target(id: "browser-\($0)", kind: .browser(bundleID: "com.example.b\($0)", profile: nil))
+        }, rules: [])
+        picker.makeState = { PickerState($0, config: config,
+            discovery: DiscoveryReport(browsers: [], slackWorkspaces: [], problems: []), appNames: [:]) }
+        // The bottom left corner, so a page that grows has no room below.
+        let bounds = NSScreen.main!.visibleFrame
+        var pointer = NSPoint(x: bounds.minX + 40, y: bounds.minY + 5)
+        picker.pointer = { pointer }
+        var chosen: [PickerRow.Action] = []
+        picker.onChoose = { _, action, _ in chosen.append(action) }
+        picker.add(link)
+        let panel = NSApp.windows.first { $0 is NSPanel && $0.isVisible }!
+        func view() -> PickerView { (panel.contentView as! NSHostingView<PickerView>).rootView }
+        func press(_ code: UInt16, _ characters: String) {
+            panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+        }
+        func inside() -> Bool { bounds.contains(panel.frame) }
+
+        pointer.x += 1
+        view().actions.hover(5)
+        precondition(view().state.selection == 5 && inside())
+        press(124, "\u{F703}")
+        precondition(view().state.page == 1 && view().state.selection == 2 && inside())
+        view().actions.hover(0)
+        precondition(view().state.selection == 2, "a resting pointer took the selection after a page change")
+        pointer.x += 1
+        view().actions.hover(0)
+        precondition(view().state.selection == 0)
+        press(126, "\u{F700}")
+        precondition(view().state.page == 0 && view().state.selection == 8 && inside())
+        view().actions.hover(3)
+        precondition(view().state.selection == 8, "a resting pointer took the selection after ↑ crossed a page")
+        press(125, "\u{F701}")
+        precondition(view().state.page == 1 && view().state.selection == 0)
+        press(123, "\u{F702}")
+        precondition(view().state.page == 0)
+        press(0, "a")
+        precondition(view().state.page == 0 && view().state.visible.count == 9, "typing changed the list")
+        view().actions.page(1)
+        precondition(view().state.page == 1 && inside())
+        press(21, "4")
+        precondition(panel.isVisible && chosen.isEmpty, "a key without a row did something")
+        press(20, "3")
+        precondition(!panel.isVisible && chosen == [.target("browser-12")])
+
+        // One row in the corner, then a taller rule draft.
+        let single = Config(fallback: "browser-1", targets: Array(config.targets.prefix(1)), rules: [])
+        picker.makeState = { PickerState($0, config: single,
+            discovery: DiscoveryReport(browsers: [], slackWorkspaces: [], problems: []), appNames: [:]) }
+        picker.add(link)
+        let height = panel.frame.height
+        view().actions.rule!(view().state.rows[0])
+        precondition(panel.frame.height > height && inside(), "the rule draft left the screen")
     }
 }
 

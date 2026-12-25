@@ -291,14 +291,20 @@ private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.act
         #expect(picker.ruleDraft?.error == nil)
     }
 
-    @Test func filterAndRowKeysAreIdleWhileSaving() {
-        var picker = state()
+    @Test func rowAndPageKeysAreIdleWhileSaving() {
+        var config = base
+        for index in 0..<12 { config.targets.append(Target(id: "extra-\(index)", kind: .browser(bundleID: "com.example.b\(index)", profile: nil))) }
+        var picker = PickerState(link("https://github.com/acme", config: config), config: config, discovery: discovery, appNames: [:])
+        picker.movePage(1)
+        picker.select(2)
+        let before = picker
         picker.beginRule()
-        picker.type("x")
-        picker.deleteBackward()
         picker.moveSelection(1)
-        #expect(picker.filter == "")
-        #expect(picker.selection == 0)
+        picker.movePage(-1)
+        #expect(picker.page == 1)
+        #expect(picker.selection == 2)
+        picker.back()
+        #expect(picker == before)
     }
 
     @Test func hoverSelectsAVisibleRow() {

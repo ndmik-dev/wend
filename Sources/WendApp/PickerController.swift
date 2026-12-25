@@ -34,8 +34,11 @@ final class PickerController: NSObject {
     /// Persists a rule chosen in the picker; `true` once it is saved. Only then does the link open, once.
     /// Without it, `⌘R` copies a JSON5 snippet instead.
     var onSaveRule: ((UIRule, UIProfile) -> Bool)?
-    /// Where the pointer was when the panel appeared, until it moves.
+    /// Where the pointer was when the panel appeared or its page changed, until it moves.
     private var restingPointer: NSPoint?
+
+    /// Replaced by `Scripts/check-picker.swift`, which cannot move the real pointer.
+    var pointer: () -> NSPoint = { NSEvent.mouseLocation }
 
     private(set) var reopen = ReopenSlot()
     private let log = Logger(subsystem: Wend.bundleIdentifier, category: "picker")
@@ -84,7 +87,7 @@ final class PickerController: NSObject {
         panel.contentView = hosting
         render()
         placeNearPointer()
-        restingPointer = NSEvent.mouseLocation
+        restingPointer = pointer()
         monitorOutsideClicks()
         panel.makeKeyAndOrderFront(nil)
         log.info("shown: \(link.link?.host ?? "invalid link", privacy: .public)")
@@ -94,8 +97,9 @@ final class PickerController: NSObject {
         guard let state else { return }
         hosting.rootView = PickerView(state: state, waiting: queue.waiting, icons: icons, actions: actions)
         let size = hosting.fittingSize
-        let top = panel.frame.maxY
-        panel.setFrame(NSRect(x: panel.frame.minX, y: top - size.height, width: PickerView.width, height: size.height), display: true)
+        var frame = NSRect(x: panel.frame.minX, y: panel.frame.maxY - size.height, width: PickerView.width, height: size.height)
+        if panel.isVisible, let screen = panel.screen { frame.origin = onScreen(frame, screen) }
+        panel.setFrame(frame, display: true)
         panel.invalidateShadow()
     }
 
@@ -103,6 +107,7 @@ final class PickerController: NSObject {
         var actions = PickerView.Actions()
         actions.choose = { [weak self] row in self?.choose(row) }
         actions.hover = { [weak self] index in self?.hover(index) }
+        actions.page = { [weak self] delta in self?.movePage(delta) }
         if onSaveRule != nil {
             actions.rule = { [weak self] row in self?.beginRule(row) }
             actions.scope = { [weak self] index in self?.chooseScope(index) }
@@ -112,15 +117,17 @@ final class PickerController: NSObject {
     }
 
     private func placeNearPointer() {
-        let pointer = NSEvent.mouseLocation
+        let pointer = self.pointer()
         let screen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) } ?? NSScreen.main
         let size = panel.frame.size
-        var origin = NSPoint(x: pointer.x - 24, y: pointer.y - 12 - size.height)
-        if let bounds = screen?.visibleFrame {
-            origin.x = min(max(origin.x, bounds.minX + 8), bounds.maxX - size.width - 8)
-            origin.y = min(max(origin.y, bounds.minY + 8), bounds.maxY - size.height - 8)
-        }
-        panel.setFrameOrigin(origin)
+        let frame = NSRect(origin: NSPoint(x: pointer.x - 24, y: pointer.y - 12 - size.height), size: size)
+        panel.setFrameOrigin(screen.map { onScreen(frame, $0) } ?? frame.origin)
+    }
+
+    private func onScreen(_ frame: NSRect, _ screen: NSScreen) -> NSPoint {
+        let bounds = screen.visibleFrame
+        return NSPoint(x: min(max(frame.minX, bounds.minX + 8), bounds.maxX - frame.width - 8),
+                       y: min(max(frame.minY, bounds.minY + 8), bounds.maxY - frame.height - 8))
     }
 
     /// Closes the shown link and moves to the next one in the queue.
@@ -159,19 +166,28 @@ final class PickerController: NSObject {
             return true
         case 126: current.moveSelection(-1)
         case 125: current.moveSelection(1)
-        case 51: current.deleteBackward()
+        case 123: movePage(-1); return true
+        case 124: movePage(1); return true
         default:
-            guard !flags.contains(.control), let character = characters.first, !character.isNewline else { return false }
-            if let digit = character.wholeNumberValue, (1...9).contains(digit) {
-                if let row = current.row(forKey: digit) { choose(row) }
-                return true
-            }
-            guard character.isLetter || character.isNumber || character.isPunctuation || character == " " else { return false }
-            current.type(String(character))
+            guard !flags.contains(.control), let digit = characters.first?.wholeNumberValue, (1...9).contains(digit) else { return false }
+            if let row = current.row(forKey: digit) { choose(row) }
+            return true
         }
-        state = current
-        render()
+        update(current)
         return true
+    }
+
+    private func movePage(_ delta: Int) {
+        guard var current = state else { return }
+        current.movePage(delta)
+        update(current)
+    }
+
+    /// A new page puts other rows under a resting pointer; they must not take the selection until it moves.
+    private func update(_ moved: PickerState) {
+        if moved.page != state?.page { restingPointer = pointer() }
+        state = moved
+        render()
     }
 
     /// Keys while choosing what a rule covers: `1–n` or `↑↓ ↩` choose, `esc` goes back.
@@ -197,7 +213,7 @@ final class PickerController: NSObject {
     private func hover(_ index: Int) {
         // A panel that appears under a resting pointer must not move the selection off the suggestion.
         if let resting = restingPointer {
-            guard NSEvent.mouseLocation != resting else { return }
+            guard pointer() != resting else { return }
             restingPointer = nil
         }
         guard var current = state, current.selection != index else { return }

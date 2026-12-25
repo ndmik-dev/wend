@@ -5,6 +5,15 @@ import Foundation
 public struct UISettings: Sendable, Equatable {
     public var profiles: [UIProfile]
     public var rules: [UIRule]
+    /// A config reload may have replaced this profile while the editor was open.
+    public mutating func updateProfile(_ original: UIProfile, name: String, color: Int?) -> Bool {
+        guard let index = profiles.firstIndex(of: original) else { return false }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        profiles[index].name = trimmed.isEmpty || name == original.name ? original.name : trimmed
+        profiles[index].color = color
+        return true
+    }
+
     /// A target id; must be a browser target.
     public var fallback: String?
     /// `true`: unmatched links open the picker; `false`: they open in the fallback.

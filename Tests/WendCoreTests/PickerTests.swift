@@ -98,44 +98,138 @@ private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.act
 }
 
 @Suite struct PickerKeyTests {
-    @Test func atMostNineVisible() {
+    /// Fallback first, then 5 more config targets, 12 extras and 3 discovered browsers: 21 targets on 3 pages.
+    private func paged(_ reason: PickerReason? = nil) -> PickerState {
         var many = config
         for index in 0..<12 { many.targets.append(Target(id: "extra-\(index)", kind: .browser(bundleID: "com.example.b\(index)", profile: nil))) }
-        let state = PickerState(pending("https://northwind.io/a"), config: many, discovery: discovery, appNames: names)
-        #expect(state.visible.count == 9)
-        #expect(state.row(forKey: 9) != nil)
+        var link = pending("https://northwind.io/a")
+        if let reason { link.reason = reason }
+        return PickerState(link, config: many, discovery: discovery, appNames: names)
+    }
+
+    @Test func everyTargetIsOnExactlyOnePageInOrder() {
+        var state = paged()
+        #expect(state.rows.count == 21)
+        #expect(state.page == 0)
+        #expect(state.pageCount == 3)
+        var seen: [PickerRow] = []
+        for page in 0..<state.pageCount {
+            #expect(state.page == page)
+            #expect(state.visible.count == (page == 2 ? 3 : 9))
+            seen += state.visible
+            state.movePage(1)
+        }
+        #expect(seen == state.rows)
+    }
+
+    @Test func exactlyNineTargetsFitOnePage() {
+        let state = picker(pending("https://northwind.io/a"))
+        #expect(state.rows.count == 9)
+        #expect(state.pageCount == 1)
+        #expect(state.visible == state.rows)
+    }
+
+    @Test func keysCountFromOneOnEachPage() {
+        var state = paged()
+        #expect(state.row(forKey: 1) == state.rows[0])
+        #expect(state.row(forKey: 9) == state.rows[8])
         #expect(state.row(forKey: 10) == nil)
         #expect(state.row(forKey: 0) == nil)
+        state.movePage(1)
+        #expect(state.row(forKey: 1) == state.rows[9])
+        state.movePage(1)
+        #expect(state.row(forKey: 3) == state.rows[20])
+        #expect(state.row(forKey: 4) == nil)
     }
 
-    @Test func typingFiltersAndRenumbers() {
-        var state = picker(pending("https://jira.acme.io/x", option: true))
-        state.moveSelection(2)
-        state.type("nor")
-        #expect(actions(state.visible) == [.target("northwind"), .target("northwind-grid")])
-        #expect(state.selection == 0)
-        #expect(state.row(forKey: 1)?.action == .target("northwind"))
-        #expect(state.row(forKey: 2)?.action == .target("northwind-grid"))
-        state.type("thwind G")
-        #expect(actions(state.visible) == [.target("northwind-grid")])
-        state.deleteBackward()
-        state.deleteBackward()
-        #expect(state.filter == "northwind")
-        #expect(state.visible.count == 2)
+    @Test func pagesStopAtBothEnds() {
+        var state = paged()
+        state.moveSelection(4)
+        state.movePage(-1)
+        #expect(state.page == 0)
+        #expect(state.selection == 4)
+        state.movePage(100)
+        #expect(state.page == 2)
+        let last = state
+        state.movePage(1)
+        #expect(state == last)
     }
 
-    @Test func filterMatchesTheDetailCaseInsensitively() {
-        var state = picker(pending("https://jira.acme.io/x", option: true))
-        state.type("PROFILE 2")
-        #expect(actions(state.visible) == [.target("acme"), .target("northwind-grid")])
+    @Test func pageChangeKeepsThePositionOrTheLastRow() {
+        var state = paged()
+        state.moveSelection(6)
+        state.movePage(1)
+        #expect(state.selection == 6)
+        #expect(state.selected == state.rows[15])
+        state.movePage(1)
+        #expect(state.selection == 2)
+        #expect(state.selected == state.rows[20])
     }
 
-    @Test func noMatchLeavesNothingSelected() {
-        var state = picker(pending("https://jira.acme.io/x", option: true))
-        state.type("zzz")
-        #expect(state.visible.isEmpty)
-        #expect(state.selected == nil)
-        #expect(state.row(forKey: 1) == nil)
+    @Test func upAndDownCrossPages() {
+        var state = paged()
+        var walked = [state.selected]
+        for _ in 1..<state.rows.count {
+            state.moveSelection(1)
+            walked.append(state.selected)
+        }
+        #expect(walked == state.rows)
+        #expect(state.page == 2)
+        for row in state.rows.reversed().dropFirst() {
+            state.moveSelection(-1)
+            #expect(state.selected == row)
+        }
+        #expect(state.page == 0)
+    }
+
+    @Test func copyIsOnEveryPageAndTakesNoKey() {
+        var state = paged(.handoffFailed(["slack"]))
+        let targets = Array(state.rows.dropFirst())
+        #expect(targets.count == 20)
+        #expect(state.pageCount == 3)
+        for page in 0..<3 {
+            #expect(state.visible.first?.action == .copy)
+            #expect(state.visible.count == (page == 2 ? 3 : 10))
+            #expect(state.row(forKey: 1) == targets[page * 9])
+            // Return keeps copying until the owner picks a target.
+            #expect(state.selected?.action == .copy)
+            state.movePage(1)
+        }
+    }
+
+    @Test func upAndDownPassCopyOnlyAtTheTop() {
+        var state = paged(.handoffFailed(["slack"]))
+        for row in state.rows.dropFirst() {
+            state.moveSelection(1)
+            #expect(state.selected == row)
+        }
+        for row in state.rows.reversed().dropFirst() {
+            state.moveSelection(-1)
+            #expect(state.selected == row)
+        }
+        #expect(state.selected?.action == .copy)
+        #expect(state.page == 0)
+    }
+
+    @Test func arrowsFromCopyOnALaterPageGoToTheNeighbours() {
+        var state = paged(.handoffFailed(["slack"]))
+        state.movePage(1)
+        var down = state
+        down.moveSelection(1)
+        #expect(down.selected == state.rows[10])
+        #expect(down.page == 1)
+        state.moveSelection(-1)
+        #expect(state.selected == state.rows[9])
+        #expect(state.page == 0)
+    }
+
+    @Test func pointerSelectsWithinThePage() {
+        var state = paged()
+        state.movePage(2)
+        state.select(1)
+        #expect(state.selected == state.rows[19])
+        state.select(3)
+        #expect(state.selected == state.rows[19])
     }
 
     @Test func selectionClamps() {
@@ -158,8 +252,11 @@ private func actions(_ rows: [PickerRow]) -> [PickerRow.Action] { rows.map(\.act
         #expect(state.path == nil)
         #expect(state.row(forKey: 1) == nil)
         #expect(state.selected?.action == .copy)
-        state.type("x")
-        #expect(actions(state.visible) == [.copy])
+        #expect(state.pageCount == 1)
+        state.movePage(1)
+        state.moveSelection(1)
+        #expect(state.page == 0)
+        #expect(state.selected?.action == .copy)
     }
 
     @Test func failedHandoffPutsCopyFirstAndDropsTheFailedTargets() {
